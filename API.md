@@ -85,8 +85,9 @@ export default {
   shows the new text without reloading, in the locale and state it was in. A `production` build writes nothing.
 - In `production` mode, the default, the build ships only the messages the code reads and leaves the pseudo-locale out.
 - Without `extensionAlias`, set `importExtension: ''` in the prosebook config instead.
-- `ProsebookPlugin` takes `config`, `root`, `prune` and `keep` ([options](#integration-options)); not `split`, and no
-  [inspector](#inspector). Rsbuild adds the plugin under `tools.rspack.plugins`.
+- `ProsebookPlugin` takes every [option](#integration-options). `split` splits a build for the browser; one for Node
+  (`target: 'node'`) reads whole locales. The [inspector](#inspector) comes in `development` mode. Rsbuild adds the plugin under
+  `tools.rspack.plugins`.
 
 ### React Native and Expo
 
@@ -187,8 +188,8 @@ import { rich, t } from '../copy.ts'; // export const { t, rich } = createCopy(c
 
 ### Integration options
 
-Each of `prosebook()` (Vite), `withProsebook(config, options)`, `prosebook()` (Bun) and `prosebook()` (Astro) takes, and
-`new ProsebookPlugin()` (webpack) and `withProsebook()` (Metro) the first four:
+Each of `prosebook()` (Vite), `withProsebook(config, options)`, `new ProsebookPlugin()` (webpack), `prosebook()` (Bun) and
+`prosebook()` (Astro) takes, and `withProsebook()` (Metro) the first four:
 
 | Option    | Default    |                                                                                                              |
 | --------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
@@ -1890,6 +1891,7 @@ read for keys.
 ```ts
 prosebook({ split: true }); // Vite and Bun
 withProsebook(config, { split: true }); // Next.js
+new ProsebookPlugin({ split: true }); // webpack and Rspack
 ```
 
 Each locale is split by area, so `lazy(() => import('./Cart.tsx'))` brings the `cart` messages with it:
@@ -1916,7 +1918,7 @@ Under Next the server can't link the areas' files; only hydration waits one requ
 ## Inspector
 
 The copy inspector is a [deictic](https://github.com/gkurt/deictic) plugin. Install deictic beside prosebook and, in dev, with any
-integration but webpack's and Metro's: hold <kbd>Alt</kbd> to see which entry each string comes from (its key, a purple tag in
+integration but Metro's: hold <kbd>Alt</kbd> to see which entry each string comes from (its key, a purple tag in
 deictic's caption), and Alt-click one to edit it on the page, in deictic's **Copy** tab.
 
 ```sh
@@ -1936,7 +1938,7 @@ npm install -D deictic
 - **Comment** and **Mark for removal** write `comment:` and `remove: true`, warnings in `generate` and `check` for whoever edits
   next, a coding agent included.
 - It matches the text under the pointer to what the runtime read: text changed after reading (`.toUpperCase()`) can't be traced.
-  Under Vite and Astro that includes what the dev server rendered; under Next and Bun, only text read in the browser.
+  Under Vite and Astro that includes what the dev server rendered; under Next, webpack and Bun, only text read in the browser.
 - `inspect: false` turns it off, and quiets the line the dev server says where deictic isn't installed. `inspect: { shortcut }` is a
   deictic shortcut that opens the Copy tab directly.
 

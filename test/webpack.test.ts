@@ -45,9 +45,27 @@ function options(root: string, mode: string, plugin: ProsebookWebpackOptions) {
     optimization: { minimize: false },
     // The runtime is the app's dependency; only what the plugin hands over is under test.
     externals: { prosebook: 'commonjs prosebook' },
-    plugins: [new ProsebookPlugin({ root, ...plugin, config: { require: [], language: 'js', ...plugin.config } })],
+    // The inspector's own test turns it on: its record of reads is TypeScript from source, which these builds don't read.
+    plugins: [new ProsebookPlugin({ root, inspect: false, ...plugin, config: { require: [], language: 'js', ...plugin.config } })],
   };
 }
+
+/** Each file a build wrote, by name. */
+const written = (root: string) => new Map(readdirSync(join(root, 'dist')).map((f) => [f, readFileSync(join(root, 'dist', f), 'utf8')]));
+
+const splitFiles = {
+  ...files,
+  'copy/catalog/cart.yaml': 'cart.title: Your cart\ncart.unused: Unused cart message\n',
+  'copy/locales/de.yaml': 'app.used: Benutzte Nachricht\napp.unused: Unbenutzte Nachricht\ncart.title: Ihr Warenkorb\n',
+  'src/main.js': [
+    "import { createCopy } from 'prosebook';",
+    "import { catalog } from './copy/index.js';",
+    'const copy = createCopy(catalog);',
+    "copy.setLocale('de').then(() => console.log(copy.t('app.used')));",
+    "import('./cart.js').then((cart) => console.log(cart.title(copy)));",
+  ].join('\n'),
+  'src/cart.js': "export const title = (copy) => copy.t('cart.title');\n",
+};
 
 /** What a build wrote, joined, or the error it failed with. */
 async function build(bundler: Bundler, mode: string, extra: Record<string, string> = {}, plugin: ProsebookWebpackOptions = {}) {
@@ -103,6 +121,46 @@ describe.each(BUNDLERS)('%s', (_name, bundler) => {
     expect(js).toContain('update("de", messages)');
     expect(js).toContain('en-XA');
   });
+
+  test('a split build brings each area with the chunk that reads it, pruned', async () => {
+    const { config, error } = await build(bundler, 'production', splitFiles, { split: true });
+    expect(error).toBeUndefined();
+    const out = written(config.root);
+    const main = out.get('main.js') ?? '';
+    expect(main).toContain('Used message');
+    expect(main).not.toContain('Your cart');
+    const chunks = [...out].filter(([name]) => name !== 'main.js').map(([, js]) => js);
+    expect(chunks.some((js) => js.includes('Your cart'))).toBe(true);
+    expect(chunks.some((js) => js.includes('Ihr Warenkorb'))).toBe(true);
+    expect([...out.values()].join('\n')).not.toContain('Unused cart message');
+  });
+
+  test('a split development build loads each area from its file, holding the generated modules', async () => {
+    const { config, js, error } = await build(bundler, 'development', splitFiles, { split: true });
+    expect(error).toBeUndefined();
+    expect(js).toContain('addArea');
+    expect(js).toContain('update("de", messages)');
+    expect(readFileSync(join(config.root, 'node_modules/.prosebook/areas/cart.js'), 'utf8')).toContain('addArea');
+  });
+
+  test('a build for Node reads whole locales, split or not', async () => {
+    const config = await generated(splitFiles, { require: [], language: 'js' });
+    const compiler = bundler({ ...options(config.root, 'production', { split: true }), target: 'node' });
+    await new Promise<void>((done) => compiler.run(() => compiler.close(done)));
+    expect(written(config.root).get('main.js')).not.toContain('addArea');
+  });
+});
+
+test('in development mode, the inspector comes with deictic, and the index records what the page reads', async () => {
+  const config = await generated(files, { require: [], language: 'js' });
+  const ts = { test: /\.ts$/, loader: 'builtin:swc-loader', options: { jsc: { parser: { syntax: 'typescript' } } } };
+  const compiler = rspack({
+    ...options(config.root, 'development', { inspect: true }),
+    module: { rules: [ts] },
+  } as never);
+  await new Promise<void>((done) => compiler.run(() => compiler.close(() => done())));
+  expect([...written(config.root).values()].join('\n')).toContain('__PROSEBOOK_READS__');
+  expect(readFileSync(join(config.root, '.deictic/client.js'), 'utf8')).toContain('prosebook/deictic/client');
 });
 
 test('a TypeScript catalog importing `./en.js` needs webpack told to resolve it', async () => {

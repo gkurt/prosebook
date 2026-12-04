@@ -3,9 +3,9 @@
  * webpack and Rspack. In a build it hands over a locale module the integration has already pruned,
  * since that reads the source once for every locale. In dev, in the browser, it puts what the
  * integration hands it before the index (the hot hooks, and under Next the inspector), and makes each
- * locale module update the copies holding it whenever it runs again. Under Next with `split`, it also
- * runs over the app's own source in the browser, and appends to each file an import of every area
- * whose keys it names, from the folder of area files `withProsebook` writes.
+ * locale module update the copies holding it whenever it runs again. With `split`, under Next and
+ * webpack, it also runs over the app's own source in the browser, and appends to each file an import of every area
+ * whose keys it names, from the folder of area files the integration writes (`writeAreas`).
  */
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
@@ -16,7 +16,7 @@ export type LoaderOptions =
   | { prepend: string; append?: string }
   | { locale: string; append?: string }
   | { areas: string[]; dir: string }
-  | { plugin: string };
+  | { plugin: string; path?: string };
 
 type Context = { getOptions(): LoaderOptions; resourcePath?: string; rootContext?: string };
 
@@ -29,13 +29,19 @@ export const pluginModules: Map<string, Map<string, LoaderOptions>> = ((globalTh
   Symbol.for('prosebook.loader')
 ] ??= new Map()) as never;
 
+/**
+ * Where a webpack plugin's registry holds the options of the rule over the app's source, which are the same
+ * for every file: what a rule names as its `path`, in place of the module's own.
+ */
+export const SOURCES = '#sources';
+
 /** The path webpack's rules and this registry compare: forward slashes, as on any OS. */
 export const modulePath = (path: string) => path.replaceAll('\\', '/');
 
 export default function loader(this: Context, source: string): string {
   const { resourcePath = '', rootContext = process.cwd() } = this;
   const given = this.getOptions();
-  const options = 'plugin' in given ? pluginModules.get(given.plugin)?.get(modulePath(resourcePath)) : given;
+  const options = 'plugin' in given ? pluginModules.get(given.plugin)?.get(given.path ?? modulePath(resourcePath)) : given;
   if (options === undefined || 'plugin' in options) return source;
   if ('code' in options) return options.code;
   if ('prepend' in options) return options.prepend + source + (options.append ?? '');

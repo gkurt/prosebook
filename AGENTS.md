@@ -394,7 +394,8 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   Refresh, updates the copies. Where deictic is installed, the dev config is wrapped in its `withDeictic` too, with the
   copy inspector, which an app's own `withDeictic` around it merges. With `split`, Turbopack having no
   virtual modules, the areas are files under `node_modules/.prosebook/areas` (`areaFile`), foreign
-  code to Turbopack, written in dev (whole, rewritten on each edit) and in builds (pruned); the
+  code to Turbopack, written by `writeAreas` (`chunks.ts`, which webpack's plugin shares) in dev (whole, rewritten on each
+  edit) and in builds (pruned); the
   index's browser rule hands over the split index, and a rule per source extension under `scan.dirs`,
   in the browser, not foreign, and matched by content (a quote, then an area), runs the loader to
   append the area imports. An app's own rule for a glob ours shares stays, first, in a list. Turbopack only: Next 16 fails
@@ -405,7 +406,13 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   fills before each compile: Rspack fixes a rule's options when it reads the config. Production mode prunes as Next does
   (`scanSources`, the index from `buildIndex`); otherwise each locale self-accepts through `import.meta.webpackHot` and hands
   its messages to the copies (`notifyingLocale`), and the index accepts its update unless the locales changed. Watching, it
-  regenerates through `watchCatalog`. No `split` and no inspector. `test/webpack.test.ts` runs both bundlers.
+  regenerates through `watchCatalog`. With `split`, in a build for the browser, it does as Next does: the area files
+  `writeAreas` (`chunks.ts`) writes under `node_modules/.prosebook/areas`, with a `package.json` saying they have side effects
+  (an app's `"sideEffects": false` would drop their imports), and a second rule over the app's source under `scan.dirs`
+  (`sourceTest`), whose options the registry holds under `SOURCES`, appending the area imports. In development mode, where
+  deictic is installed, `apply` applies deictic's `DeicticPlugin` with the copy inspector, both `require`d (`apply` is
+  synchronous, and deictic's plugin sets the dev server's middleware there), and the index starts the record of reads.
+  `test/webpack.test.ts` runs both bundlers.
 - `src/metro.ts`: `withProsebook` for Metro (React Native, Expo). Metro has no loaders and decides dev or production per
   bundle, so its resolver (`context.dev`) sends each generated module to a file under `node_modules/.prosebook/metro`, all
   written as the config loads, before Metro reads the files: in dev a wrapper re-exporting the generated module that

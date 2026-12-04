@@ -27,8 +27,8 @@ const { t } = useCopy();
 - **Compiled.** ICU MessageFormat or MessageFormat 2, compiled to plain functions. No parser ships; the runtime is under 4.8 KB gzipped.
 - **Checked.** Placeholders that drift between the source and a translation fail the build, and a translation whose source
   changed is marked stale.
-- **Pruned.** Vite, Next.js, webpack, Rspack, Metro, Bun and Astro builds ship only the messages the code reads; Vite, Next.js,
-  Bun and Astro can split them by route.
+- **Pruned.** Vite, Next.js, webpack, Rspack, Metro, Bun and Astro builds ship only the messages the code reads; all but Metro
+  can split them by route.
 - **Times as times.** `{at, relative}` says "5 minutes ago" from the time itself, and every binding keeps it fresh, as
   `<Text>` or as a string from `t`: [relative times](API.md#relative-times).
 - **Numbers by size.** A named format's `ladder` shows "512B", "1.5 kB", "1 MB", and a list's `separator` joins items into one

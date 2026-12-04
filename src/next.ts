@@ -28,18 +28,13 @@ import { join, relative, resolve } from 'node:path';
 import { added, copyInspector, NO_DEICTIC, recordReads, type Inspect } from './deictic/register.ts';
 import type { LoaderOptions } from './loader.ts';
 import {
-  areaFile,
-  areaModule,
-  areasOf,
   beside,
   brokenIn,
   buildIndex,
   fileSpecifiers,
   HOT_SET,
-  inAreas,
   keeper,
   lazyAreas,
-  membersOf,
   type Prune,
   prunedModule,
   scanSources,
@@ -50,11 +45,9 @@ import {
   watchCatalog,
 } from './tools/bundle.ts';
 import { CatalogError } from './tools/catalog.ts';
-import { areaGroups } from './tools/chunks.ts';
-import { compileLocale, localeExpression } from './tools/compile.ts';
-import type { Entry } from './tools/compile.ts';
+import { areasDir, writeAreas } from './tools/chunks.ts';
 import { loadConfig, type ProsebookConfig, type ResolvedConfig } from './tools/config.ts';
-import { generate, writeFiles, type Generated } from './tools/generate.ts';
+import { generate, type Generated } from './tools/generate.ts';
 
 export interface ProsebookNextOptions {
   /** The config, inline. Without it, `prosebook.config.*` at `root` is read. */
@@ -211,35 +204,6 @@ function buildRules(config: ResolvedConfig, generated: Generated, prune: Prune, 
   const index = { code: buildIndex(config, generated) };
   if (options.split !== true) return rulesOf([...locales, rule(config, 'index', index)]);
   return rulesOf([...locales, rule(config, 'index', index, 'server'), ...splitRules(config, generated, options, '', kept)]);
-}
-
-/** Where a split catalog's area files go: out of the app's source, where Turbopack takes them for a dependency's. */
-const areasDir = (config: ResolvedConfig) => join(config.root, 'node_modules', '.prosebook', 'areas');
-
-/**
- * Writes each area's file, and in a build, with `kept`, each lazy locale's part of each group of
- * areas that share a chunk (`tools/chunks.ts`), pruned; in dev an area holds its locales' generated
- * modules whole, so their own updates reach the copies.
- */
-function writeAreas(config: ResolvedConfig, generated: Generated, kept?: (key: string) => boolean, keep?: string[]): void {
-  const dir = areasDir(config);
-  const where = fileSpecifiers(dir, dir);
-  const inline = kept === undefined ? undefined : (_locale: string, entries: Entry[]) => localeExpression(compileLocale(entries, kept));
-  const groups = kept === undefined ? new Map<string, string>() : areaGroups(config, generated, keep);
-  const files = new Map<string, string>();
-  for (const area of areasOf(generated)) files.set(join(dir, areaFile(area)), areaModule(config, generated, area, inline, where, groups));
-  if (kept === undefined) {
-    writeFiles(files);
-    return;
-  }
-  for (const lead of new Set(groups.values())) {
-    for (const [locale, entries] of generated.entries) {
-      const parts = inAreas(entries, membersOf(groups, lead));
-      if (parts.length > 0 && locale !== config.source && !config.bundled.includes(locale))
-        files.set(join(dir, areaFile(lead, locale)), prunedModule(parts, kept));
-    }
-  }
-  writeFiles(files);
 }
 
 /**

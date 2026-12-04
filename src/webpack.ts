@@ -9,28 +9,46 @@
  * under Next. In other modes each locale module accepts its own hot update and hands its messages to
  * the copies holding it, which re-render in the locale and state they were in.
  *
- * The rule is added as the plugin is applied, before the config is read, so it names the plugin and
+ * With `split`, a build for the browser gets the catalog split by area, as under Next: webpack has no
+ * virtual modules, so the areas are files under `node_modules/.prosebook` (`writeAreas`), and a rule
+ * over the app's source under `scan.dirs` appends the imports of the areas each file names. A build
+ * for Node reads whole locales.
+ *
+ * Where deictic is installed, a build in development mode for the browser applies deictic's own webpack plugin
+ * with the copy inspector, which merges into an app's own deictic, and the index starts the record of
+ * reads. Both are required, not imported: `apply` is synchronous, and deictic's plugin sets up the dev
+ * server's middleware there, before the dev server starts.
+ *
+ * The rules are added as the plugin is applied, before the config is read, so they name the plugin and
  * the loader finds each module's options in a registry the plugin fills (`pluginModules`): Rspack
  * fixes a rule's options when it reads the config.
  */
+import { createRequire } from 'node:module';
 import { join, relative, resolve } from 'node:path';
 
-import { modulePath, pluginModules, type LoaderOptions } from './loader.ts';
+import type { prosebook } from './deictic/index.ts';
+import { NO_DEICTIC, pluginOptions, recordReads, type Inspect } from './deictic/register.ts';
+import { modulePath, pluginModules, SOURCES, type LoaderOptions } from './loader.ts';
 import {
   beside,
   brokenIn,
   buildIndex,
+  fileSpecifiers,
   HOT_SET,
   keeper,
+  lazyAreas,
   type Prune,
   prunedModule,
+  relativeImport,
   scanSources,
+  splitIndex,
   unseenMessage,
   watchCatalog,
   buildGenerated,
   generatedModule,
 } from './tools/bundle.ts';
 import { CatalogError } from './tools/catalog.ts';
+import { areasDir, writeAreas } from './tools/chunks.ts';
 import { loadConfig, type ProsebookConfig, type ResolvedConfig } from './tools/config.ts';
 import { generate, type Generated } from './tools/generate.ts';
 
@@ -45,8 +63,21 @@ export interface ProsebookWebpackOptions {
    * `false` ships every message.
    */
   prune?: Prune;
-  /** Keys a build always keeps, exactly or as `prefix.*`: for keys built at runtime from data. */
+  /**
+   * Keys a build always keeps, exactly or as `prefix.*`: for keys built at runtime from data. With
+   * `split`, their areas load with the catalog.
+   */
   keep?: string[];
+  /**
+   * Split each locale by area in a build for the browser, as the Vite plugin's `split` does, so a
+   * chunk brings only the messages it reads. A build for Node reads whole locales.
+   */
+  split?: boolean;
+  /**
+   * In development mode, the copy inspector: deictic's shortcut on a string edits its entry, where deictic
+   * is installed. On by default; `{ shortcut }` is deictic's shortcut that opens the Copy tab directly.
+   */
+  inspect?: Inspect;
 }
 
 /** What the plugin reads of a webpack or Rspack compiler. */
@@ -54,6 +85,7 @@ interface Compiler {
   context: string;
   options: {
     mode?: string;
+    target?: string | string[] | false;
     module: { rules: unknown[] };
     resolve: { extensionAlias?: { [ext: string]: string | string[] } };
   };
@@ -64,8 +96,13 @@ interface Compiler {
   };
 }
 
+/** What the plugin needs of deictic's webpack plugin. */
+type DeicticWebpack = { DeicticPlugin: new (options: object) => { apply(compiler: Compiler): void } };
+
 const NAME = 'prosebook';
 const loaderPath = beside(import.meta.url, 'loader');
+const readsPath = beside(import.meta.url, 'deictic/reads');
+const required = createRequire(import.meta.url);
 let plugins = 0;
 
 /**
@@ -98,6 +135,7 @@ export class ProsebookPlugin {
   }
 
   apply(compiler: Compiler): void {
+    const options = this.#options;
     const modules = new Map<string, LoaderOptions>();
     pluginModules.set(this.#id, modules);
     compiler.options.module.rules.unshift({
@@ -106,22 +144,39 @@ export class ProsebookPlugin {
       use: [{ loader: loaderPath, options: { plugin: this.#id } }],
     });
 
-    let stop: (() => void) | undefined;
     // webpack builds for production where no mode is set.
     const production = () => (compiler.options.mode ?? 'production') === 'production';
+    const server = [compiler.options.target].flat().some((t) => typeof t === 'string' && /node|electron-main/.test(t));
+    const split = options.split === true && !server;
+    // Set once the config is read: the app's own files, which may name an area.
+    let isSource: (path: string) => boolean = () => false;
+    if (split) {
+      compiler.options.module.rules.unshift({
+        enforce: 'pre',
+        test: (path: string) => isSource(modulePath(path)),
+        use: [{ loader: loaderPath, options: { plugin: this.#id, path: SOURCES } }],
+      });
+    }
+    // deictic's plugin applies in development mode alone.
+    const reads = compiler.options.mode === 'development' && !server && inspector(compiler, options);
+
+    let stop: (() => void) | undefined;
     const prepare = async (watching: boolean) => {
-      const config = await loadConfig(resolve(this.#options.root ?? compiler.context), this.#options.config);
+      const config = await loadConfig(resolve(options.root ?? compiler.context), options.config);
       if (config.language === 'ts' && config.importExtension === '.js' && compiler.options.resolve.extensionAlias?.['.js'] === undefined) {
         throw new Error(
           "prosebook: webpack doesn't resolve `./en.js` to `en.ts`: set `importExtension: ''` in the prosebook config, or `resolve.extensionAlias: { '.js': ['.ts', '.js'] }`",
         );
       }
-      if (production()) return fill(modules, buildModules(config, buildGenerated(config), this.#options));
+      if (split) isSource = sourceTest(config);
+      if (production()) return fill(modules, buildModules(config, buildGenerated(config), options, split));
+      const prepend = HOT_SET + (reads ? recordReads(relativeImport(config.out, readsPath)) : '');
+      const dev = (next: ResolvedConfig, generated: Generated) => devModules(next, generated, prepend, split, options.keep);
       const generated = generate(config, { partial: true });
       const broken = brokenIn(generated);
       if (broken !== undefined) console.error(broken);
-      fill(modules, devModules(config, generated));
-      if (watching) stop ??= watch(config, this.#options, modules);
+      fill(modules, dev(config, generated));
+      if (watching) stop ??= watch(config, options, modules, dev);
     };
 
     compiler.hooks.beforeRun.tapPromise(NAME, () => prepare(false));
@@ -136,6 +191,35 @@ export class ProsebookPlugin {
   }
 }
 
+/**
+ * deictic's webpack plugin applied with the copy inspector, where deictic is installed and `inspect` isn't
+ * off; whether it was. Says how to have it where `inspect` is unset and deictic missing.
+ */
+function inspector(compiler: Compiler, options: ProsebookWebpackOptions): boolean {
+  if (options.inspect === false) return false;
+  let deictic: DeicticWebpack;
+  try {
+    deictic = required('deictic/webpack') as DeicticWebpack;
+  } catch {
+    if (options.inspect === undefined) console.info(NO_DEICTIC);
+    return false;
+  }
+  const { prosebook: plugin } = required(beside(import.meta.url, 'deictic/index')) as { prosebook: typeof prosebook };
+  // Absolute: the plugin reads a relative root from deictic's, the compiler's context, not from where `root` resolves.
+  const root = resolve(options.root ?? compiler.context);
+  const copy = plugin(pluginOptions(options.inspect, { root, config: options.config }));
+  new deictic.DeicticPlugin({ defaults: true, plugins: [copy] }).apply(compiler);
+  return true;
+}
+
+/** The app's own script under `scan.dirs`, which may name an area's keys: not a dependency, nor a generated module. */
+function sourceTest(config: ResolvedConfig): (path: string) => boolean {
+  const dirs = config.scan.dirs.map((d) => `${modulePath(d).replace(/\/$/, '')}/`);
+  const out = `${modulePath(config.out)}/`;
+  return (path) =>
+    /\.[cm]?[jt]sx?$/.test(path) && !path.includes('/node_modules/') && !path.startsWith(out) && dirs.some((d) => path.startsWith(d));
+}
+
 /** `modules` holding `next` alone. */
 function fill(modules: Map<string, LoaderOptions>, next: Map<string, LoaderOptions>): void {
   modules.clear();
@@ -145,31 +229,64 @@ function fill(modules: Map<string, LoaderOptions>, next: Map<string, LoaderOptio
 const generatedPath = (config: ResolvedConfig, name: string) =>
   modulePath(join(config.out, `${name}.${config.language === 'ts' ? 'ts' : 'js'}`));
 
-/** The index first creates the set every copy adds itself to, and each locale updates the copies holding it. */
-function devModules(config: ResolvedConfig, generated: Generated): Map<string, LoaderOptions> {
-  const modules = new Map<string, LoaderOptions>([[generatedPath(config, 'index'), { prepend: HOT_SET, append: HOT_INDEX }]]);
+/**
+ * The index first creates the set every copy adds itself to, after `prepend`, and each locale updates the
+ * copies holding it. Split, the index has no messages, and each area's file imports the generated locale
+ * modules whole, so their own updates reach the copies.
+ */
+function devModules(config: ResolvedConfig, generated: Generated, prepend: string, split: boolean, keep?: string[]) {
+  const index: LoaderOptions = split ? { code: prepend + splitOf(config, generated, keep) + HOT_INDEX } : { prepend, append: HOT_INDEX };
+  const modules = new Map<string, LoaderOptions>([[generatedPath(config, 'index'), index]]);
   for (const locale of generated.entries.keys()) modules.set(generatedPath(config, locale), { locale, append: HOT_LOCALE });
+  if (split) splitModules(config, generated, modules, keep);
   return modules;
 }
 
-/** Each locale pruned to the keys the source names, and the index without the pseudo-locale, which `generated` no longer holds. */
-function buildModules(config: ResolvedConfig, generated: Generated, options: ProsebookWebpackOptions): Map<string, LoaderOptions> {
+/**
+ * Each locale pruned to the keys the source names, and the index without the pseudo-locale, which `generated`
+ * no longer holds. Split, the index has no messages, and each area's file and lazy locale's part is pruned too.
+ */
+function buildModules(config: ResolvedConfig, generated: Generated, options: ProsebookWebpackOptions, split: boolean) {
   const prune = options.prune ?? 'strict';
-  const modules = new Map<string, LoaderOptions>([[generatedPath(config, 'index'), { code: buildIndex(config, generated) }]]);
-  if (prune === false) {
-    for (const locale of generated.entries.keys())
-      modules.set(generatedPath(config, locale), { code: generatedModule(config, generated, locale) ?? '' });
-    return modules;
+  let kept: (key: string) => boolean = () => true;
+  if (prune !== false) {
+    const { refs, unseen } = scanSources(config, prune === 'strict');
+    if (unseen.length > 0) throw new Error(unseenMessage(unseen, config.root));
+    kept = keeper(refs, options.keep, config.formats);
   }
-  const { refs, unseen } = scanSources(config, prune === 'strict');
-  if (unseen.length > 0) throw new Error(unseenMessage(unseen, config.root));
-  const kept = keeper(refs, options.keep, config.formats);
-  for (const [locale, entries] of generated.entries) modules.set(generatedPath(config, locale), { code: prunedModule(entries, kept) });
+  const index = split ? splitOf(config, generated, options.keep) : buildIndex(config, generated);
+  const modules = new Map<string, LoaderOptions>([[generatedPath(config, 'index'), { code: index }]]);
+  for (const [locale, entries] of generated.entries) {
+    const code = prune === false ? (generatedModule(config, generated, locale) ?? '') : prunedModule(entries, kept);
+    modules.set(generatedPath(config, locale), { code });
+  }
+  if (split) splitModules(config, generated, modules, options.keep, kept);
   return modules;
+}
+
+/** A split catalog's index, importing each area's file from where `writeAreas` writes it. */
+const splitOf = (config: ResolvedConfig, generated: Generated, keep?: string[]) =>
+  splitIndex(config, generated, keep, fileSpecifiers(config.out, areasDir(config)));
+
+/** Writes the area files, and hands the rule over the app's source the areas it imports where it names one. */
+function splitModules(
+  config: ResolvedConfig,
+  generated: Generated,
+  modules: Map<string, LoaderOptions>,
+  keep?: string[],
+  kept?: (key: string) => boolean,
+): void {
+  writeAreas(config, generated, kept, keep);
+  modules.set(SOURCES, { areas: [...lazyAreas(generated, keep)], dir: areasDir(config) });
 }
 
 /** Regenerates on each edit, with the config as it then reads, and names a locale the edit added. */
-function watch(config: ResolvedConfig, options: ProsebookWebpackOptions, modules: Map<string, LoaderOptions>): () => void {
+function watch(
+  config: ResolvedConfig,
+  options: ProsebookWebpackOptions,
+  modules: Map<string, LoaderOptions>,
+  dev: (config: ResolvedConfig, generated: Generated) => Map<string, LoaderOptions>,
+): () => void {
   const fail = (e: unknown) => console.error(describe(e));
   return watchCatalog(
     config,
@@ -177,7 +294,7 @@ function watch(config: ResolvedConfig, options: ProsebookWebpackOptions, modules
     (next) => {
       try {
         const generated = generate(next, { partial: true });
-        fill(modules, devModules(next, generated));
+        fill(modules, dev(next, generated));
         const broken = brokenIn(generated);
         if (broken !== undefined) return console.error(broken);
         console.info(`prosebook: regenerated ${relative(next.root, next.out).replaceAll('\\', '/')}`);

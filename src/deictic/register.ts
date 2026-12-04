@@ -26,8 +26,13 @@ export async function copyInspector(
 ): Promise<ServerPlugin | undefined> {
   if (inspect === false || !(await installed())) return undefined;
   const { prosebook } = await import('./index.ts');
+  return prosebook(pluginOptions(inspect, from));
+}
+
+/** The prosebook plugin's options: the integration's, and the shortcut `inspect` gives. */
+export function pluginOptions(inspect: Inspect | undefined, from: Omit<ProsebookPluginOptions, 'shortcut'>): ProsebookPluginOptions {
   const defined = Object.fromEntries(Object.entries(from).filter(([, v]) => v !== undefined));
-  return prosebook({ ...defined, ...(typeof inspect === 'object' ? inspect : {}) });
+  return { ...defined, ...(typeof inspect === 'object' ? inspect : {}) };
 }
 
 /** deictic's options for the plugin, as an integration adds it beside the app's own. */

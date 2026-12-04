@@ -27,6 +27,10 @@ export default defineConfig({
       },
     ],
   },
-  plugins: [new ProsebookPlugin(), new rspack.HtmlRspackPlugin({ template: './index.html' }), dev && new ReactRefreshRspackPlugin()],
+  plugins: [
+    new ProsebookPlugin({ split: true }),
+    new rspack.HtmlRspackPlugin({ template: './index.html' }),
+    dev && new ReactRefreshRspackPlugin(),
+  ],
   devServer: { port: 5173 },
 });

@@ -15,9 +15,21 @@ import { dirname, join, resolve } from 'node:path';
 
 import { parseSync } from 'oxc-parser';
 
-import { areasNamed, areasOf, eagerAreas, type Groups } from './bundle.ts';
+import {
+  areaFile,
+  areaModule,
+  areasNamed,
+  areasOf,
+  eagerAreas,
+  fileSpecifiers,
+  type Groups,
+  inAreas,
+  membersOf,
+  prunedModule,
+} from './bundle.ts';
+import { compileLocale, localeExpression, type Entry } from './compile.ts';
 import type { ResolvedConfig } from './config.ts';
-import type { Generated } from './generate.ts';
+import { writeFiles, type Generated } from './generate.ts';
 import { scriptBlocks, SFC, sourceFiles } from './scan.ts';
 
 /** Tests and stories import components but load in no page, and as entries of their own they would part the areas they reach. */
@@ -139,4 +151,37 @@ export function areaGroups(config: ResolvedConfig, generated: Generated, keep?: 
   }
   for (const members of [...byChunk.values(), [...eager].toSorted()]) for (const area of members) groups.set(area, members[0]!);
   return groups;
+}
+
+/**
+ * Where a split catalog's area files go, for a bundler without virtual modules (Next's Turbopack, webpack and
+ * Rspack): out of the app's source, where the bundler takes them for a dependency's code.
+ */
+export const areasDir = (config: ResolvedConfig) => join(config.root, 'node_modules', '.prosebook', 'areas');
+
+/**
+ * Writes each area's file, and in a build, with `kept`, each lazy locale's part of each group of
+ * areas that share a chunk, pruned; in dev an area holds its locales' generated modules whole, so
+ * their own updates reach the copies.
+ *
+ * Beside them a `package.json` says they have side effects: a module imports an area for its `addArea` alone,
+ * which a bundler drops where the nearest `package.json` above, the app's own, says `"sideEffects": false`.
+ */
+export function writeAreas(config: ResolvedConfig, generated: Generated, kept?: (key: string) => boolean, keep?: string[]): void {
+  const dir = areasDir(config);
+  const where = fileSpecifiers(dir, dir);
+  const inline = kept === undefined ? undefined : (_locale: string, entries: Entry[]) => localeExpression(compileLocale(entries, kept));
+  const groups = kept === undefined ? new Map<string, string>() : areaGroups(config, generated, keep);
+  const files = new Map<string, string>([[join(dir, 'package.json'), '{ "sideEffects": true }\n']]);
+  for (const area of areasOf(generated)) files.set(join(dir, areaFile(area)), areaModule(config, generated, area, inline, where, groups));
+  if (kept !== undefined) {
+    for (const lead of new Set(groups.values())) {
+      for (const [locale, entries] of generated.entries) {
+        const parts = inAreas(entries, membersOf(groups, lead));
+        if (parts.length > 0 && locale !== config.source && !config.bundled.includes(locale))
+          files.set(join(dir, areaFile(lead, locale)), prunedModule(parts, kept));
+      }
+    }
+  }
+  writeFiles(files);
 }

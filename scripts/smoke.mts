@@ -44,7 +44,8 @@ const EXAMPLES: Record<string, Example> = {
   vue: { requests: [{ path: '/', scripts: true, says: ['Corner Shop', 'Add to cart'] }] },
   svelte: { requests: [{ path: '/', scripts: true, says: ['Corner Shop', 'Add to cart'] }] },
   solid: { requests: [{ path: '/', scripts: true, says: ['Corner Shop', 'Add to cart'] }] },
-  rspack: { requests: [{ path: '/', scripts: true, says: ['Corner Shop', 'Add to cart'] }] },
+  // Split by area: the lazily loaded cart's messages ship in its chunk, which webpack loads by a URL built at runtime.
+  rspack: { requests: [{ path: '/', scripts: true, says: ['Corner Shop'], notInScripts: ['Add to cart'] }] },
   bun: {
     requests: [
       { path: '/', scripts: true, says: ['Corner Shop'], lazy: ['Add to cart'] },
