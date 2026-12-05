@@ -114,7 +114,8 @@ Runtime (`prosebook`, `prosebook/react`, `prosebook/react/server`, `prosebook/pr
   index imports (`formattersSpecifier`; a virtual split index by its path). `beyondOptions` (`icu.ts`)
   is a format that steps or a formatter, which the lint, the scan, `.match` and native targets pass by
   or refuse. `resolveConfig` alone, being synchronous, leaves the module unread.
-- `src/react/index.tsx`: `CopyProvider`, `useCopy`, `useLocale`, `Text`. `server.ts`: `createServerCopy`,
+- `src/react/index.tsx`: `CopyProvider`, `useCopy`, `useLocale`, `Text`, on React 18 too: `useContext` and
+  `.Provider`, which the lint allows in that file alone. `test/react18/render.ts` renders it on the repo's `react-18`. `server.ts`: `createServerCopy`,
   a copy per request through React's `cache`, for server components. An entry of its own: the server
   build of React refuses the context `index.tsx` makes as it loads, so nothing there may import it.
 - `src/runtime/bind.ts`: what every framework binding shares. `bindCopy` is a copy read through the

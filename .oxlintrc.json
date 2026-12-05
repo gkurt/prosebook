@@ -123,5 +123,32 @@
         ]
       }
     ]
-  }
+  },
+  "overrides": [
+    {
+      // The React binding runs on React 18 too, which has no `use` and takes a context's provider as `.Provider`.
+      "files": ["src/react/index.tsx"],
+      "rules": {
+        "local/context-provider": "off",
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "react",
+                "importNames": ["forwardRef"],
+                "message": "React 19 passes `ref` as a regular prop; don't use `forwardRef`"
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^[.]{2}/",
+                "message": "Import from parent directories through the `#src/` alias, with the extension (e.g. `#src/env.ts`)"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

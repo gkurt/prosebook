@@ -399,6 +399,7 @@ function Cart({ count }: { count: number }) {
 - What `useCopy()` returns keeps its identity until the locale changes (or, in dev, the catalog), so `t` can be an effect's
   dependency.
 - Give `tags` as a module constant or a `useMemo`: a new object on each render makes a new reader.
+- It runs on React 18 and 19. `prosebook/react/server` needs React 19, as server components do.
 
 ### Preact
 

@@ -4,8 +4,21 @@
  * `useCopy()` re-renders its component when the locale changes, and its `rich` returns a ready
  * `ReactNode`: elements are keyed and tag functions receive keyed children, so a sentence with a
  * link inside it is one catalog entry and one call, with no wrapper to remember.
+ *
+ * It runs on React 18 too, so it reads its context with `useContext` and provides it with `.Provider`:
+ * React 18 has no `use`, and renders a context itself as its consumer.
  */
-import { createContext, Fragment, isValidElement, use, useEffect, useMemo, useReducer, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  createContext,
+  Fragment,
+  isValidElement,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 
 import { waitingReader, type BoundCopy, type TextProps as Props } from '#src/runtime/bind.ts';
 import type { Copy } from '#src/runtime/copy.ts';
@@ -34,7 +47,7 @@ const NO_TAGS: Tags = Object.freeze({});
 
 export function CopyProvider({ copy, tags = NO_TAGS, children }: CopyProviderProps) {
   const value = useMemo(() => ({ copy, tags }), [copy, tags]);
-  return <CopyContext value={value}>{children}</CopyContext>;
+  return <CopyContext.Provider value={value}>{children}</CopyContext.Provider>;
 }
 
 /**
@@ -42,7 +55,7 @@ export function CopyProvider({ copy, tags = NO_TAGS, children }: CopyProviderPro
  * when a relative time it read, as text or a node, next reads differently: "5 minutes ago" from `t` stays current.
  */
 export function useCopy(): ReactCopy {
-  const context = use(CopyContext);
+  const context = useContext(CopyContext);
   if (context === null) throw new Error('prosebook: useCopy() needs a <CopyProvider> above it');
   const { copy, tags } = context;
   const version = useSyncExternalStore(
@@ -61,7 +74,7 @@ export function useCopy(): ReactCopy {
 
 /** The current locale alone, for components that only format or switch. */
 export function useLocale(): RegisteredLocale {
-  const context = use(CopyContext);
+  const context = useContext(CopyContext);
   if (context === null) throw new Error('prosebook: useLocale() needs a <CopyProvider> above it');
   return useSyncExternalStore(
     context.copy.subscribe,

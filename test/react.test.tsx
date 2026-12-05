@@ -199,11 +199,16 @@ test('a relative time read as text stays current, rendering again only the compo
   expect(waiting()).toBe(0);
 });
 
-test("prosebook/react's peer range starts at React 19, whose `use` and context provider it renders with", () => {
-  const source = readFileSync(join(import.meta.dir, '..', 'src', 'react', 'index.tsx'), 'utf8');
+test('prosebook/react renders on React 18, the oldest its peer range takes', () => {
+  // A process of its own, where every `react` is React 18 (see the script).
+  const run = Bun.spawnSync([process.execPath, '--conditions=prosebook@dev', join(import.meta.dir, 'react18', 'render.ts')]);
+  expect(run.stderr.toString()).toBe('');
+  expect(JSON.parse(run.stdout.toString())).toEqual({
+    version: '18.3.1',
+    html: '<p lang="en">Hello, Ada.</p>Read the <a href="/terms">terms</a>.',
+  });
   const manifest = JSON.parse(readFileSync(join(import.meta.dir, '..', 'package.json'), 'utf8')) as {
     peerDependencies: Record<string, string>;
   };
-  expect(source).toContain('use(CopyContext)');
-  expect(manifest.peerDependencies.react).toBe('>=19');
+  expect(manifest.peerDependencies.react).toBe('>=18');
 });
