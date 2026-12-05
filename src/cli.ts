@@ -48,6 +48,7 @@ import { SarifReport } from './tools/sarif.ts';
 import {
   inPaths,
   isReferenced,
+  isText,
   scan,
   sourceFiles,
   unscanned,
@@ -1403,8 +1404,7 @@ function runScan(config: ResolvedConfig, strict: boolean, lintToo: boolean, fix:
   const { catalog } = rendered(config, report);
   const result = scan(config.scan, config.root, unscanned(config), config.formats, config.source);
   sayUnparsed(result);
-  for (const h of result.hardcoded)
-    err(`${h.file}:${h.line}:${h.column} hardcoded ${h.where === 'text' ? 'text ' : hardcodedWhere(h)}"${h.text}"`);
+  for (const h of result.hardcoded) err(`${h.file}:${h.line}:${h.column} hardcoded ${isText(h) ? 'text ' : hardcodedWhere(h)}"${h.text}"`);
   for (const f of result.formatted) err(`${f.file}:${f.line}:${f.column} formatted in code: ${f.code}: read ${f.fix}`);
   const more = new Set(moreKeys(config.formats));
   const unused = catalog.messages.filter((m) => !more.has(m.key) && !isReferenced(m.key, result.refs));

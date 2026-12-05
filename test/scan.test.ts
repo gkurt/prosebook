@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test';
 
 import { formattedInCode, hardcodedText, isReferenced, keyRefs, looksLikeCode, unseenReads, type ProsebookConfig } from 'prosebook/tools';
 
-import { DEVELOPER_TEXT } from '#src/tools/config.ts';
+import { DEVELOPER_TEXT, resolveConfig } from '#src/tools/config.ts';
 import { scan, whereOf } from '#src/tools/scan.ts';
+import { scannedMessages } from '#src/tools/scanned.ts';
 import { fixture } from './fixture.ts';
 
 describe('hardcoded text', () => {
@@ -80,8 +81,12 @@ export function save() {
     expect(found('A.stories.tsx', 'export const S = () => <Drawer title="Filters">Pick a range</Drawer>;')).toEqual([]);
     expect(found('A.spec.helper.tsx', 'export const H = () => <p>Panel content</p>;')).toEqual([]);
     expect(found('A.stories.helpers.tsx', 'export const H = () => <p>Panel content</p>;')).toEqual([]);
-    // Outside a component, a title or description is as often a model's or an API's.
-    expect(found('A.ts', code, options).filter((f) => f.includes(': '))).toEqual([]);
+    // Outside a component, a title or description is as often a model's or an API's: only a record that also says
+    // its value, its link or its icon, as an option or a menu item, holds a label.
+    expect(found('A.ts', code, options).filter((f) => f.includes(': '))).toEqual(['2:51 label: Started', '2:88 label: Done']);
+    const menu =
+      "export const nav = [{ title: 'General', items: [{ title: 'Tasks', url: '/tasks', icon: ListTodo }] }];\nexport const post = { title: 'Hello' };";
+    expect(found('data.ts', menu, { properties: ['title'] })).toEqual(['1:30 title: General', '1:58 title: Tasks']);
   });
 
   test("the text given to a class calls names, to super() in one extending it, and a message's in any script", () => {
@@ -363,6 +368,32 @@ test("a value's code doesn't make its sentence code: its && is no shell command"
   ]);
   // A command in the words themselves still is.
   expect(hardcodedText('G.tsx', '<code>npm i && npm test</code>;', { attributes: [] })).toEqual([]);
+});
+
+test("a component's text props are read, a code in one passed by, and none on an HTML element", () => {
+  const code = `
+export const A = () => (
+  <>
+    <EmptyState heading="Nothing here yet" subtitle="Add a link to get started" buttonText="Add link" />
+    <Tooltip content="Copy to clipboard" side="top" />
+    <Button text="Confirm change" />
+    <Stack content="center" text="primary" />
+    <meta name="description" content="A shop for socks" />
+  </>
+);`;
+  const places = hardcodedText('A.tsx', code, resolveConfig('.', {}).scan);
+  expect(places.map((h) => `${whereOf(h)}${h.text}`)).toEqual([
+    'heading=Nothing here yet',
+    'subtitle=Add a link to get started',
+    'buttonText=Add link',
+    'content=Copy to clipboard',
+    'text=Confirm change',
+  ]);
+  // A `text` prop is the prop, not the words between tags, and takes its component's role.
+  const roles = scannedMessages(resolveConfig('.', {}), places).map((m) => [m.text, m.kind, m.surface]);
+  expect(roles).toContainEqual(['Confirm change', 'action', 'action']);
+  expect(roles).toContainEqual(['Copy to clipboard', undefined, 'tooltip']);
+  expect(roles).toContainEqual(['Nothing here yet', 'name', 'heading']);
 });
 
 test('a sentence goes on through its inline elements, each a tag, and through a slot between its words', () => {

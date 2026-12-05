@@ -11,7 +11,7 @@ import type { Message } from './catalog.ts';
 import type { ResolvedConfig } from './config.ts';
 import { parseMessage, TYPE, type MessageFormatElement } from './icu.ts';
 import { lint, type Finding, type Verdict } from './lint.ts';
-import { pickOf, scan, unscanned, unwrapped, whereOf, type Hardcoded, type Node } from './scan.ts';
+import { isText, pickOf, scan, unscanned, unwrapped, whereOf, type Hardcoded, type Node } from './scan.ts';
 
 /** A template's `${…}`, read as a placeholder named for the value it shows, so `${user.name}` says `{name}`. */
 const HOLE = /\$\{([^}]*)\}/g;
@@ -270,7 +270,21 @@ const ATTRIBUTES: Record<string, Role> = {
   alt: { surface: 'aria' },
   title: { surface: 'tooltip' },
   label: LABEL,
+  heading: HEADING,
+  subtitle: { kind: 'description' },
+  description: { kind: 'description' },
+  tooltip: { surface: 'tooltip' },
 };
+
+/** A component's prop by the last word of its name, as `buttonText` and `emptyTitle` are named. */
+const PROPS: [RegExp, Role][] = [
+  [/^button(?:Text|Label)$/, ACTION],
+  [/[a-z](?:Title|Heading)$/, HEADING],
+  [/[a-z]Label$/, LABEL],
+  [/[a-z]Description$/, { kind: 'description' }],
+  [/[a-z]Placeholder$/, { surface: 'placeholder' }],
+  [/[a-z]Tooltip$/, { surface: 'tooltip' }],
+];
 
 const PROPERTIES: Record<string, Role> = {
   label: LABEL,
@@ -293,11 +307,12 @@ function roleOf(place: Hardcoded): Role {
     return place.where === 'confirm' ? { surface: 'confirm' } : {};
   }
   if (place.via === 'property') return PROPERTIES[place.where] ?? {};
-  if (place.where !== 'text') {
-    // A `label` is the text its element shows, so it takes the element's role: a `<Tooltip label>` is
-    // a tooltip's, a `<MenuItem label>` an action's. Other attributes say their own role.
-    const own = place.where === 'label' ? elementRole(place.inside?.at(-1) ?? '') : undefined;
-    return own ?? ATTRIBUTES[place.where] ?? {};
+  if (!isText(place)) {
+    // A `label`, a `text` or a `content` is the text its element shows, so it takes the element's role: a `<Tooltip
+    // label>` is a tooltip's, a `<Button text>` an action's. Other attributes say their own role.
+    const shows = ['label', 'text', 'content'].includes(place.where);
+    const own = shows ? elementRole(place.inside?.at(-1) ?? '') : undefined;
+    return own ?? ATTRIBUTES[place.where] ?? PROPS.find(([name]) => name.test(place.where))?.[1] ?? {};
   }
   for (const element of [...(place.inside ?? [])].reverse()) {
     if (INLINE.has(element)) continue;
@@ -342,7 +357,7 @@ export function scannedMessages(config: ResolvedConfig, places: readonly Hardcod
   return [...byText.values()].map(({ role, at }) => {
     const [first] = at as [Hardcoded];
     const { text, ast, args, holes } =
-      first.via === 'doc' ? docMessageOf(first.text) : messageOf(first.text, first.via === 'jsx' && first.where === 'text');
+      first.via === 'doc' ? docMessageOf(first.text) : messageOf(first.text, first.via === 'jsx' && isText(first));
     return {
       key: first.text,
       area: '',
@@ -381,7 +396,7 @@ const DOC_BLOCKS: Record<string, string> = {
 function contextOf(place: Hardcoded): string {
   if (place.via === 'doc') return `${DOC_BLOCKS[place.where] ?? 'Prose'} in the doc ${place.file}.`;
   const element = place.inside?.findLast((e) => !INLINE.has(e));
-  if (place.where === 'text') return element === undefined ? 'Text in a component.' : `Text in a <${element}>.`;
+  if (isText(place)) return element === undefined ? 'Text in a component.' : `Text in a <${element}>.`;
   if (place.via === 'call') return `Passed to ${place.where}().`;
   if (place.via === 'property') return `The ${place.where} of an object in a component.`;
   return element === undefined ? `The ${place.where} attribute of an element.` : `The ${place.where} attribute of a <${element}>.`;

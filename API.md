@@ -1589,11 +1589,15 @@ prosebook scan
 ```
 
 Finds text a person reads that is still in the code: JSX text, readable attributes (`title`, `alt`, `placeholder`, `aria-label`),
-what expressions render (`{pending ? 'Saving…' : 'Save'}`, `{name ?? 'Guest'}`), the text given to `scan.calls` (`toast`, `alert`,
-`confirm`, `Alert.alert`; `window.alert` is `alert`), the values of `scan.properties` in components, and of `scan.scriptProperties` (`message`) in any script. Also catalog
+a component's text props (`scan.componentAttributes`: `text`, `description`, `heading`, `subtitle`, `tooltip`, `content`, and
+names ending in `Text`, `Label`, `Title`, `Message` and the like, as `buttonText`), what expressions render (`{pending ?
+'Saving…' : 'Save'}`, `{name ?? 'Guest'}`), the text given to `scan.calls` (`toast`, `alert`, `confirm`, `Alert.alert`;
+`window.alert` is `alert`), the values of `scan.properties` in components and, in any other script, in a record that also
+names a link, an icon, items or a value, as a menu's data or an option list is written (`{ title: 'Dashboard', url: '/', icon }`),
+and of `scan.scriptProperties` (`message`) in any script. Also catalog
 keys no code reads, [unseen reads](#pruning), and [tests saying the copy's words](#in-tests) where they could read it by key. Tests
 and stories are left out of the rest, and their helpers (`A.spec.helper.tsx`, `button-test.jsx`), the folders that hold
-them and mocks (`__tests__`, `__mocks__`, `mocks`, `testing`, `fixtures`), tools' configs (`*.config.*`) and `eslint-rules`; mark a deliberate literal with `prosebook-ignore` on its line or the line above.
+them and mocks (`__tests__`, `__mocks__`, `mocks`, `testing`, `test-data`, `fixtures`), tools' configs (`*.config.*`) and `eslint-rules`; mark a deliberate literal with `prosebook-ignore` on its line or the line above.
 `scan.dirs` names the folders read (`src` unset), or single files: `['src', 'desktop/app.config.ts']`.
 JSX is read in `.jsx` and `.tsx` files and in `.js` files that hold it, as Create React App writes components. A file that
 doesn't parse is named, with the parser's error, as its text past that isn't read. A sentence is found whole, as
@@ -1613,6 +1617,9 @@ scan: {
 - A name is written out or matched by a regular expression, against the call's whole name, `PlatformError.systemError`, and
   its first part. `/.Error$/` names every error subclass and leaves out `Error`, whose messages are mostly checks for
   developers. A class a name covers counts with the classes extending it in the same module.
+- A component's text props are read on components only, as `<meta content>` is no text, and not on react-intl's or
+  i18next's (`<FormattedMessage defaultMessage>`, `<Trans>`), whose text their catalog holds. A lowercase value with no
+  space, `content="center"`, is a code there too.
 - In a call or a property, a string with no space in lowercase or camel case is a code or a category, not text:
   `new TeamError('not-found')`, `NotYourMessageError('sendNow')`, `{ message: 'messages' }`; so is a constant's name given to a
   call, `ORPCError('UNAUTHORIZED')`.

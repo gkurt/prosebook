@@ -302,7 +302,10 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   expressions render (`shownLiterals`: ternary arms, fallbacks, templates), what `scan.calls` are given
   in any script (`new` and `super(...)` too, the classes extending one named counting as named, `classesIn`; a name a
   `RegExp` matches, `namedIn`; text `scan.developerText` opens, `[React] …`, being a developer's), never a call `scan.skipCalls` names, nor anything inside one, `scan.scriptProperties`' values in any
-  script and, in components only, `scan.properties`', a call's or property's lowercase string with no space being a code
+  script and `scan.properties`' in components, and elsewhere in a record with a key `LABEL_SIBLINGS` names (`url`, `icon`,
+  `items`, `value`, …), a component's props `scan.componentAttributes` names (not an HTML element's, nor `I18N_ELEMENT`'s;
+  a prop named `text` marked `attribute`, as `where: 'text'` is JSX's text, `isText`), a call's, property's or prop's
+  lowercase string with no space being a code
   (`IDENTIFIER`, `CAMEL`, and a call's `CONSTANT`), an options object's property naming no text read only as a phrase
   (`PHRASE`), each place reported once, none of it in tests or stories, their helpers and folders, mocks, tools'
   configs or lint rules (`NOT_APP`, by path). A call is named by its whole name, or its root one level down (`toast.error`,

@@ -305,6 +305,12 @@ export interface ProsebookConfig {
     /** JSX attributes whose literal value a person reads. */
     attributes?: string[];
     /**
+     * A component's props whose literal value a person reads, beyond `attributes`: `<Tooltip content="…">`, `<EmptyState
+     * heading="…" buttonText="…">`. Not an HTML element's, as `<meta content>` is no text. A regular expression names every
+     * prop it matches. A lowercase value with no space, `text="center"`, is taken for a code.
+     */
+    componentAttributes?: (string | RegExp)[];
+    /**
      * Functions and classes whose text arguments a person reads, by name: `toast` covers `toast('…')` and
      * `toast.error('…')`, and the text of an options object passed to them; `AppError` covers
      * `new AppError('…')`, and `super('…')` in a class extending it, or extending one that does. A regular
@@ -350,6 +356,7 @@ export interface ScanOptions {
   tests: string[];
   extensions: string[];
   attributes: string[];
+  componentAttributes: (string | RegExp)[];
   calls: (string | RegExp)[];
   skipCalls: (string | RegExp)[];
   /** What a developer's text starts with, unless the config turned it off. */
@@ -634,6 +641,17 @@ export const DEVELOPER_TEXT = /^\[[^\]\s]+\]/;
 
 /** The attributes whose values a person reads, which `scan.attributes` defaults to. */
 export const READABLE_ATTRIBUTES = ['alt', 'title', 'placeholder', 'label', 'aria-label', 'aria-description', 'aria-placeholder'];
+/** The props design systems give a component's text: `text`, `heading`, `buttonText`, `emptyMessage`. */
+export const COMPONENT_ATTRIBUTES: (string | RegExp)[] = [
+  'text',
+  'description',
+  'heading',
+  'subtitle',
+  'tooltip',
+  'content',
+  // Not `defaultMessage`, which react-intl's components take.
+  /^(?!default)[a-z]\w*(?:Text|Label|Title|Heading|Message|Description|Placeholder|Tooltip)$/,
+];
 
 export function resolveConfig(root: string, config: ProsebookConfig): ResolvedConfig {
   const at = (path: string) => (isAbsolute(path) ? path : resolve(root, path));
@@ -728,6 +746,7 @@ export function resolveConfig(root: string, config: ProsebookConfig): ResolvedCo
       tests: (config.scan?.tests ?? ['e2e', 'tests', 'test', 'cypress', 'playwright']).map(at),
       extensions: config.scan?.extensions ?? ['.ts', '.tsx', '.js', '.jsx', '.mts', '.mjs', '.vue', '.svelte', '.astro'],
       attributes: config.scan?.attributes ?? READABLE_ATTRIBUTES,
+      componentAttributes: config.scan?.componentAttributes ?? COMPONENT_ATTRIBUTES,
       calls: config.scan?.calls ?? ['toast', 'alert', 'confirm', 'Alert.alert'],
       skipCalls: config.scan?.skipCalls ?? ['log', 'logger', 'console', 'Sentry', 'captureMessage', 'captureException'],
       ...(developerText !== false && { developerText: typeof developerText === 'string' ? new RegExp(developerText) : developerText }),

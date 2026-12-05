@@ -100,11 +100,16 @@ export interface Hardcoded {
   allow?: Record<string, string>;
   /** For JSX's text and attributes, the elements it is in, outermost first: `Dialog.Title` as `Title`. */
   inside?: string[];
+  /** A component's prop named `text`, `<Button text="…">`, which `where` alone would read as JSX's text. */
+  attribute?: true;
 }
+
+/** Whether it is JSX's text, the words between an element's tags, and not an attribute or a property. */
+export const isText = (h: Pick<Hardcoded, 'where' | 'attribute'>) => h.where === 'text' && h.attribute !== true;
 
 /** `where` as the code says it: `title=`, `toast.error(…)`, `label:`, or nothing for text. */
 export function whereOf(h: Hardcoded): string {
-  if (h.where === 'text' || h.via === 'doc') return '';
+  if (isText(h) || h.via === 'doc') return '';
   return h.via === 'call' ? `${h.where}(…) ` : h.via === 'property' ? `${h.where}: ` : `${h.where}=`;
 }
 
@@ -133,6 +138,12 @@ export function looksLikeCode(text: string): boolean {
  * A run's text with each value's code taken out of its `${…}`, which stays as a token: the code is no words, so the
  * `&&` of `${a && b}` doesn't make a sentence a shell command.
  */
+/** react-intl's and i18next's components, whose props are their own catalog's text: `<FormattedMessage defaultMessage>`. */
+const I18N_ELEMENT = /^(?:Formatted[A-Z]\w*|Trans|Translation)$/;
+
+/** The keys beside a label that make a record a menu's or an option's: where it goes, its icon, its items or value. */
+const LABEL_SIBLINGS = new Set(['url', 'href', 'to', 'path', 'route', 'icon', 'items', 'value']);
+
 /** A tag in a run's text, `<b>` or `</b>`, which `textOf` writes for an inline element. */
 export const TAG = /<\/?[a-z][\w-]*>/g;
 
@@ -332,7 +343,7 @@ const NOT_APP = new RegExp(
   [
     /\.(?:test|spec|stories)(?:\.[\w-]+)*\.[cm]?[jt]sx?$/,
     /-(?:test|spec)\.[cm]?[jt]sx?$/,
-    /(?:^|\/)(?:__tests__|__mocks__|mocks|testing|fixtures|eslint-rules)\//,
+    /(?:^|\/)(?:__tests__|__mocks__|mocks|testing|test-data|fixtures|eslint-rules)\//,
     /(?:^|\/)[^/]+\.config\.[cm]?[jt]s$/,
   ]
     .map((r) => r.source)
@@ -451,21 +462,39 @@ export const ALLOW_COMMENT = /prosebook-allow\s+([\w@./*-]+)\s*:\s*(.*?)\s*(?=\*
  * tests and stories.
  */
 export function hardcodedText(file: string, code: string, options: Pick<ScanOptions, 'attributes'> & Partial<ScanOptions>): Hardcoded[] {
-  const { attributes, calls = [], properties = [], scriptProperties = [], skipCalls = [], developerText } = options;
+  const {
+    attributes,
+    componentAttributes = [],
+    calls = [],
+    properties = [],
+    scriptProperties = [],
+    skipCalls = [],
+    developerText,
+  } = options;
   if (NOT_APP.test(file)) return [];
   // A label map sits in a component; elsewhere, a `title` or `description` is as often a model's or an API's.
   const { program, jsx: component } = programOf(file, code);
   const found: Hardcoded[] = [];
   const { position, ignored, allowed } = lineIndex(code);
   const reported = new Set<number>();
-  const report = (node: Node, text: string, where: string, via: Hardcoded['via'], inside: readonly string[], phrase = false) => {
+  const report = (
+    node: Node,
+    text: string,
+    where: string,
+    via: Hardcoded['via'],
+    inside: readonly string[],
+    phrase = false,
+    attribute = false,
+  ) => {
     const trimmed = text.replace(/\s+/g, ' ').trim();
     // A run's tags are no words: `<code>npm i</code>` alone is still a command.
-    const words = via === 'jsx' && where === 'text' ? trimmed.replace(TAG, '') : trimmed;
+    const words = via === 'jsx' && where === 'text' && !attribute ? trimmed.replace(TAG, '') : trimmed;
     if (!LETTER.test(words) || looksLikeCode(holesEmptied(words))) return;
     // A call's or a property's value may be a code, `new TeamError('not-found')`, `ORPCError('UNAUTHORIZED')`,
     // or a category, `message: 'messages'`.
-    if (via !== 'jsx' && (IDENTIFIER.test(trimmed) || CAMEL.test(trimmed) || (via === 'call' && CONSTANT.test(trimmed)))) return;
+    // A component's prop as much: `content="center"`, `text="primary"`.
+    if ((via !== 'jsx' || attribute) && (IDENTIFIER.test(trimmed) || CAMEL.test(trimmed) || (via === 'call' && CONSTANT.test(trimmed))))
+      return;
     // An option of a call that names no text, `_tag: 'Unknown'`, is read only where it is more than a word.
     if (phrase && !PHRASE.test(trimmed)) return;
     if (via !== 'jsx' && developerText !== undefined && matches(developerText, trimmed)) return;
@@ -483,18 +512,26 @@ export function hardcodedText(file: string, code: string, options: Pick<ScanOpti
       via,
       ...(Object.keys(allow).length > 0 && { allow }),
       ...(via === 'jsx' && inside.length > 0 && { inside: [...inside] }),
+      ...(attribute && where === 'text' && { attribute: true }),
     });
   };
   // A template's text is its words, so `${a} ${b}` is none; it is shown as written, placeholders and all.
-  const reportShown = (expr: Node | undefined, where: string, via: Hardcoded['via'], inside: readonly string[] = [], phrase = false) => {
+  const reportShown = (
+    expr: Node | undefined,
+    where: string,
+    via: Hardcoded['via'],
+    inside: readonly string[] = [],
+    phrase = false,
+    attribute = false,
+  ) => {
     if (via === 'jsx' && expr !== undefined && endingPick(expr)) return;
     for (const node of shownLiterals(expr)) {
       if (node.type === 'Literal') {
-        report(node, via === 'jsx' ? decodeEntities(node.value as string) : (node.value as string), where, via, inside, phrase);
+        report(node, via === 'jsx' ? decodeEntities(node.value as string) : (node.value as string), where, via, inside, phrase, attribute);
         continue;
       }
       const words = (node.quasis as { value: { cooked: string } }[]).map((q) => q.value.cooked).join('');
-      if (LETTER.test(words)) report(node, code.slice(node.start + 1, node.end - 1), where, via, inside, phrase);
+      if (LETTER.test(words)) report(node, code.slice(node.start + 1, node.end - 1), where, via, inside, phrase, attribute);
     }
   };
 
@@ -586,9 +623,15 @@ export function hardcodedText(file: string, code: string, options: Pick<ScanOpti
       const value = node.value as Node | null;
       const attr = name.type === 'JSXIdentifier' ? (name.name ?? '') : '';
       if (CLASS_ATTRIBUTES.has(attr)) return;
-      if (attributes.includes(attr) && value !== null) {
-        if (value.type === 'Literal' && typeof value.value === 'string') report(value, decodeEntities(value.value), attr, 'jsx', inside);
-        if (value.type === 'JSXExpressionContainer') reportShown(value.expression as Node, attr, 'jsx', inside);
+      // A component's own props, `<Tooltip content>`; on an HTML element, `<meta content>`, they are no text, nor on an
+      // i18n library's component, whose `defaultMessage` and `description` are its catalog's.
+      const element = inside.at(-1) ?? '';
+      const prop =
+        !attributes.includes(attr) && /^[A-Z]/.test(element) && !I18N_ELEMENT.test(element) && namedIn(componentAttributes, attr);
+      if ((attributes.includes(attr) || prop) && value !== null) {
+        if (value.type === 'Literal' && typeof value.value === 'string')
+          report(value, decodeEntities(value.value), attr, 'jsx', inside, false, prop);
+        if (value.type === 'JSXExpressionContainer') reportShown(value.expression as Node, attr, 'jsx', inside, false, prop);
       }
       // Its expression is no child of the element, but may hold JSX of its own, or call `toast`.
       if (value?.type === 'JSXExpressionContainer') visit(value.expression as Node, prose, inside, base);
@@ -619,8 +662,14 @@ export function hardcodedText(file: string, code: string, options: Pick<ScanOpti
     }
     if (node.type === 'Property' && node.kind === 'init') {
       const name = propertyName(node);
-      if (name !== undefined && ((component && properties.includes(name)) || scriptProperties.includes(name)))
-        reportShown(node.value as Node, name, 'property');
+      if ((name !== undefined && (component || labelled.has(node)) && properties.includes(name)) || scriptProperties.includes(name ?? ''))
+        reportShown(node.value as Node, name!, 'property');
+    }
+    // Outside a component, a label is read in a record that also says where it goes or how it shows, as a menu's data
+    // is written: `{ title: 'Dashboard', url: '/', icon: LayoutDashboard }`. A model's or an API's `title` has neither.
+    if (!component && node.type === 'ObjectExpression') {
+      const props = (node.properties as Node[]).filter((p) => p.type === 'Property');
+      if (props.some((p) => LABEL_SIBLINGS.has(propertyName(p) ?? ''))) for (const p of props) labelled.add(p);
     }
     const extended = node.type === 'ClassDeclaration' || node.type === 'ClassExpression' ? superOf(node) : base;
     for (const value of Object.values(node)) {
@@ -631,6 +680,7 @@ export function hardcodedText(file: string, code: string, options: Pick<ScanOpti
       }
     }
   };
+  const labelled = new Set<Node>();
   // A class extending one `calls` names is named too, `class NotFound extends AppError`, as is one extending it.
   const derived = new Set<string>();
   const isNamed = (name: string) => namedIn(calls, name) || derived.has(name);
