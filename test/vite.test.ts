@@ -78,7 +78,8 @@ test("a lazy locale's placeholder is filled where it's read, not in a binding Ro
   const chunk = 'const __PROSEBOOK_LOCALE_0__$1 = __PROSEBOOK_LOCALE_0__;\nexport { __PROSEBOOK_LOCALE_0__$1 as default };\n';
   const { code } = (plugin.renderChunk as (code: string) => { code: string })(chunk);
   expect(code).toStartWith('const __PROSEBOOK_LOCALE_0__$1 = (() => {');
-  expect(code).toContain('Benutzte Nachricht');
+  // A locale's messages, whichever the first placeholder stands for.
+  expect(code).toMatch(/"app.used": "(Used message|Benutzte Nachricht)"/);
   expect(code).toContain('export { __PROSEBOOK_LOCALE_0__$1 as default };');
 });
 
@@ -374,6 +375,8 @@ test("in dev, the index brings the hot hooks and the record of reads to the page
     const dev = await (await fetch(`${origin}@id/__x00__prosebook/dev`)).text();
     expect(dev).toContain('globalThis.__PROSEBOOK_HOT__ ??= new Set()');
     expect(dev).toContain('listenForReads();');
+    // deictic's client, which its plugin imports only from JSX modules: a Vue or Svelte page has none.
+    expect(dev).toContain('import "/@id/__x00__deictic/client"');
     expect(await (await fetch(new URL(/from "([^"]+)"/.exec(dev)![1]!, origin))).text()).toContain('function listen');
     expect(await (await fetch(`${origin}src/copy/en.ts`)).text()).toContain('update("en", next.default)');
     expect(await (await fetch(`${origin}src/copy/index.ts`)).text()).toContain('next.catalog.locales.join() !== catalog.locales.join()');

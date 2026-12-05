@@ -1301,8 +1301,9 @@ export function lint(messages: Message[], config: ResolvedConfig, catalog: reado
       { locale: config.source, ast: message.ast, written: message.text, file: message.file },
       ...[...message.translations].map(([locale, t]) => ({ locale, ast: t.ast, written: t.text, file: t.file })),
     ];
-    // The context, as plain text, for the rules that read one: a writer copies its words into the copy.
-    if (message.context !== undefined) {
+    // The context, as plain text, for the rules that read one: a writer copies its words into the copy. Not a draft,
+    // `TODO: say where this appears…`, which `loadCatalog` asks to rewrite, and which no writer copies.
+    if (message.context !== undefined && !message.context.startsWith('TODO')) {
       const ast = [{ type: TYPE.literal, value: message.context }] as MessageFormatElement[];
       locales.push({ locale: config.source, ast, written: message.context, file: message.file, context: true });
     }

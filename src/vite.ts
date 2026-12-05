@@ -128,6 +128,7 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
   let generated: Generated | undefined;
   let building = false;
   let base = '/';
+  let client = '';
   let viteRoot = '';
   let configRoot = '';
   let restarts = true;
@@ -170,8 +171,11 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
       configRoot = options.root === undefined ? resolved.root : resolve(resolved.root, options.root);
       restarts = !resolved.plugins.some((p) => p.name === ASTRO_PLUGIN);
       config = await loadConfig(configRoot, options.config);
-      if (resolved.command === 'serve' && options.inspect === undefined && (await inspector) === undefined)
-        resolved.logger.info(NO_DEICTIC);
+      const inspecting = (await inspector) !== undefined;
+      if (resolved.command === 'serve' && options.inspect === undefined && !inspecting) resolved.logger.info(NO_DEICTIC);
+      // deictic's plugin imports its client from the JSX modules it marks: a Vue or Svelte page has none, so the dev module,
+      // which every page with a copy imports first, brings it, as the Astro integration's page script does.
+      client = inspecting ? `import ${JSON.stringify((await import('deictic/vite')).CLIENT)};\n` : '';
     },
 
     resolveId(id) {
@@ -249,7 +253,7 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
     },
 
     load(id, loadOptions) {
-      if (id === DEV_ID) return HOT_SET + recordReads(readsPath);
+      if (id === DEV_ID) return client + HOT_SET + recordReads(readsPath);
       if (id.startsWith(AREA_ID) && generated !== undefined) {
         const [area = '', locale] = id.slice(AREA_ID.length).split('/');
         if (locale !== undefined) return `export default ${placeholder(locale, membersOf(groups, area))};\n`;

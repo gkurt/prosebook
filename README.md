@@ -44,7 +44,7 @@ catalog, it lints the [text in the code](API.md#without-a-catalog) under the str
 ```bash
 bun add prosebook
 bunx prosebook init       # prosebook.config.ts, copy/catalog/app.yaml, the bundler's config, and deictic
-bunx prosebook generate   # src/copy/: a module per locale, and the types
+bunx prosebook generate   # src/copy/ (copy/generated/ with no src): a module per locale, and the types
 ```
 
 With a bundler, the dev server generates on start and on every catalog edit, and the page updates in place:

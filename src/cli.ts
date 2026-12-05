@@ -1481,8 +1481,10 @@ async function runExtract(config: ResolvedConfig, paths: string[], write: boolea
   const changedFiles = plan.files.filter((f) => f.edits.length > 0).length;
   const areas = [...new Set(plan.entries.map((e) => e.area))].map((a) => `${a}.yaml`);
   const summary = `${extractions.length} string(s) in ${changedFiles} file(s), ${plan.entries.length} new entr${plan.entries.length === 1 ? 'y' : 'ies'}${areas.length > 0 ? ` in ${areas.join(', ')}` : ''}`;
+  const untyped =
+    plan.untyped.length === 0 ? '' : `, but from the code alone in ${plan.untyped.join(', ')}, which no tsconfig project holds`;
   out(`
-Placeholder types: ${plan.types === 'syntax' ? 'read from the code alone (no TypeScript 7 project found)' : `from ${plan.types}`}.`);
+Placeholder types: ${plan.types === 'syntax' ? 'read from the code alone (no TypeScript 7 project found)' : `from ${plan.types}${untyped}`}.`);
   if (!write) {
     out(`prosebook: would extract ${summary}. Run again with --write to apply.`);
     return 0;
@@ -1529,13 +1531,17 @@ prosebook: rewrote ${summary}.`);
   return 0;
 }
 
-const SAMPLE_CONFIG = `import { defineConfig } from 'prosebook/config';
+/**
+ * The config `init` writes. A project with no `src` keeps its code under its root, as `configAt` reads it: `scan` reads
+ * from there, and the generated modules go beside the catalog, not into a `src` of their own.
+ */
+const sampleConfig = (src: boolean) => `import { defineConfig } from 'prosebook/config';
 
 export default defineConfig({
   catalog: 'copy/catalog',
   locales: 'copy/locales',
-  out: 'src/copy',
-  source: 'en',
+  out: '${src ? 'src/copy' : 'copy/generated'}',
+  source: 'en',${src ? '' : "\n  // The folders the code is in, which scan and extract read.\n  scan: { dirs: ['.'] },"}
   // Write messages in Unicode MessageFormat 2 rather than ICU MessageFormat:
   // messageFormat: 2,
 });
@@ -1563,7 +1569,7 @@ const SAMPLE_CATALOG = `${SCHEMA_LINE}
 async function init(root: string, install: boolean): Promise<number> {
   const configured = CONFIG_FILES.find((f) => existsSync(join(root, f)));
   if (configured === undefined) {
-    writeFileSync(join(root, 'prosebook.config.ts'), SAMPLE_CONFIG);
+    writeFileSync(join(root, 'prosebook.config.ts'), sampleConfig(existsSync(join(root, 'src'))));
     out('created prosebook.config.ts');
   }
   const catalogDir = join(root, 'copy', 'catalog');
@@ -1576,7 +1582,7 @@ async function init(root: string, install: boolean): Promise<number> {
   await setUp(root, { install, log: out });
   out('\nNext: write the first entries in copy/catalog/app.yaml (its comments show how), or move the');
   out('text already in your JSX there with `prosebook extract`, then `prosebook generate` and');
-  out('`createCopy(catalog)` from the generated src/copy.');
+  out(`\`createCopy(catalog)\` from the generated ${relative(root, (await loadConfig(root)).out).replaceAll('\\', '/')}.`);
   return 0;
 }
 

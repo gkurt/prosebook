@@ -259,6 +259,9 @@ describe('voice', () => {
       { require: [] },
     );
     expect(lint(loadCatalog(allowed).messages, allowed)).toEqual([]);
+    // A draft, as extract writes one, is the catalog's warning to rewrite, not the lint's.
+    expect(context('TODO: say where this appears and what it does (found in Profile, the text of a <p>).')).toEqual([]);
+    expect(found('figurative-verbs', [{ text: 'Saved', context: 'TODO: say where this appears and what it does.' }])[0]).toEqual([]);
   });
 
   test('the checked rules are warnings in recommended, errors in strict, off in the docs, and off with voice/*', () => {

@@ -7,7 +7,7 @@
  * or no TypeScript installed. Not the `unstable/sync` API: on Linux and macOS it reads the compiler's
  * pipes through a Node internal (`stdout._handle.fd`) that Bun doesn't have, so under Bun it throws.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import type * as TsAsync from 'typescript/unstable/async';
@@ -42,15 +42,47 @@ export interface TypeOracle {
    * takes only text, which a `<Text>` can't be.
    */
   children(file: string, spans: readonly Span[]): Promise<(ValueKind | undefined)[]>;
+  /** Whether a project holds the file: where none does, the oracle says nothing of it. */
+  holds(file: string): Promise<boolean>;
   close(): Promise<void>;
 }
 
-/** The nearest `tsconfig.json` at or above the file's folder. */
-function tsconfigFor(file: string): string | undefined {
+/**
+ * The projects that may hold a file: the nearest `tsconfig.json` at or above its folder, or where that one is a
+ * solution, as `npm create vite` writes it (`files: []` and `references`), the projects it references.
+ */
+function tsconfigsFor(file: string): string[] {
   for (let dir = dirname(resolve(file)); ; dir = dirname(dir)) {
     const candidate = join(dir, 'tsconfig.json');
-    if (existsSync(candidate)) return candidate;
-    if (dirname(dir) === dir) return undefined;
+    if (existsSync(candidate)) return projectsOf(candidate, new Set());
+    if (dirname(dir) === dir) return [];
+  }
+}
+
+function projectsOf(config: string, seen: Set<string>): string[] {
+  if (seen.has(config)) return [];
+  seen.add(config);
+  const read = readJsonc(config);
+  const references = Array.isArray(read?.references) ? (read.references as { path?: unknown }[]) : [];
+  const solution = Array.isArray(read?.files) && read.files.length === 0 && read.include === undefined;
+  if (!solution || references.length === 0) return [config];
+  return references.flatMap(({ path }) => {
+    if (typeof path !== 'string') return [];
+    const target = resolve(dirname(config), path);
+    const file = path.endsWith('.json') ? target : join(target, 'tsconfig.json');
+    return existsSync(file) ? projectsOf(file, seen) : [];
+  });
+}
+
+/** A tsconfig, which may hold comments and trailing commas: nothing where it still isn't JSON. */
+function readJsonc(path: string): Record<string, unknown> | undefined {
+  const text = readFileSync(path, 'utf8')
+    .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string?: string) => string ?? '')
+    .replace(/,(\s*[}\]])/g, '$1');
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return undefined;
   }
 }
 
@@ -66,7 +98,7 @@ const OBJECT = 1048576;
  * none of the files has a tsconfig. One compiler process serves every project and is closed by `close`.
  */
 export async function typescriptOracle(root: string, files: readonly string[]): Promise<TypeOracle | undefined> {
-  const configs = [...new Set(files.map(tsconfigFor).filter((c) => c !== undefined))];
+  const configs = [...new Set(files.flatMap(tsconfigsFor))];
   if (configs.length === 0) return undefined;
   let ts: typeof TsAsync;
   try {
@@ -152,6 +184,10 @@ export async function typescriptOracle(root: string, files: readonly string[]): 
           return children === undefined ? undefined : classify(checker, await checker.getTypeOfSymbol(children));
         }),
       );
+    },
+    async holds(file) {
+      const project = await snapshot.getDefaultProjectForFile(resolve(file));
+      return (await project?.program.getSourceFile(resolve(file))) !== undefined;
     },
     close() {
       return api.close();

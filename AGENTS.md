@@ -375,8 +375,9 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   to Astro (`addWatchFile`), whose restart does more than Vite's. An edit to the formatters module loads
   the config again and regenerates, without a restart, in Astro too. In dev it makes the generated modules accept their own updates (the index
   reloads only when the locales change), and the index, in the browser, imports `virtual:prosebook/dev`
-  first: the dev hooks and the record of reads, there before any copy, in frameworks that write their own
-  HTML too. `prosebook()` answers that plugin and, where deictic is installed, a promise of deictic's Vite plugin with
+  first: the dev hooks, the record of reads and, where the inspector is on, deictic's client, which deictic's
+  plugin imports only from JSX modules (a Vue or Svelte page has none), there before any copy, in frameworks that write
+  their own HTML too. `prosebook()` answers that plugin and, where deictic is installed, a promise of deictic's Vite plugin with
   the copy inspector (`copyInspector`, `added`), which Vite awaits and merges into an app's own deictic. With `split`, in the browser only, the index is loaded as a catalog with no
   messages, each module naming an area's keys gets `import "virtual:prosebook/area/<area>"` appended
   (imports run first wherever they sit, so no line moves), and the area module awaits `addArea` with

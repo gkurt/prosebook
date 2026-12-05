@@ -77,6 +77,28 @@ export function Inbox({ user, files, when, children }: { user: { name: string };
     ]);
   });
 
+  test('a solution-style tsconfig, as Vite writes it, types a file through the project that holds it, and names those none does', async () => {
+    const options = { strict: true, jsx: 'react-jsx', module: 'esnext', moduleResolution: 'bundler', noEmit: true };
+    const config = fixture({
+      // Comments and a trailing comma, as tsconfig files have.
+      'tsconfig.json': [
+        '{',
+        '  // the projects',
+        '  "files": [],',
+        '  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" },],',
+        '}',
+      ].join('\n'),
+      'tsconfig.app.json': JSON.stringify({ compilerOptions: options, include: ['src'] }),
+      'tsconfig.node.json': JSON.stringify({ compilerOptions: options, include: ['vite.config.ts'] }),
+      'src/Inbox.tsx': COMPONENT,
+      'tools/Kept.tsx': 'export const Kept = ({ kept }: { kept: number }) => <p>Left {kept} of them.</p>;\n',
+    });
+    const plan = await planExtract(config, [join(config.root, 'src', 'Inbox.tsx'), join(config.root, 'tools', 'Kept.tsx')]);
+    expect(plan.types).toBe('TypeScript');
+    expect(plan.untyped).toEqual(['tools/Kept.tsx']);
+    expect(plan.files[0]!.extractions.map((x) => x.message)).toContain('Kept {kept, number} of them.');
+  });
+
   test('a number made text in code is the number, which the message formats and counts', async () => {
     const config = fixture({
       'tsconfig.json': JSON.stringify({

@@ -356,6 +356,15 @@ const pill = tv({ slots: { label: 'block h-full cursor-[inherit] truncate' } });
   ]);
 });
 
+test("a value's code doesn't make its sentence code: its && is no shell command", () => {
+  const code = 'export const F = ({ name }) => <p>by {name}{name.length && !name.endsWith(".") ? "." : ""} All rights reserved.</p>;\n';
+  expect(hardcodedText('F.tsx', code, { attributes: [] }).map((h) => h.text)).toEqual([
+    'by ${name}${name.length && !name.endsWith(".") ? "." : ""} All rights reserved.',
+  ]);
+  // A command in the words themselves still is.
+  expect(hardcodedText('G.tsx', '<code>npm i && npm test</code>;', { attributes: [] })).toEqual([]);
+});
+
 test('code-like tokens are not prose', () => {
   const code = ['form.json()', 'src/index.ts', 'snake_case', 'a::b', 'x=1', 'us-west-2', 'api.example.com\n*.example.org'];
   const classes = ['block h-full cursor-[inherit]', 'md:px-2 text-sm', 'w-1/2', 'hover:bg-red-500/50 !mt-0'];

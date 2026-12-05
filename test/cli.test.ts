@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { editEntry, importTranslations } from 'prosebook/tools';
@@ -83,6 +83,18 @@ test('init writes a catalog that generates, with nothing for scan to report', ()
   expect(read(root, 'copy/catalog/app.yaml')).toContain('# app.title:');
   expect(cli(root, 'generate').code).toBe(0);
   expect(cli(root, 'scan').stdout).toContain('0 hardcoded string(s), 0 formatted in code, 0 unused key(s)');
+});
+
+test('init in a project with no src scans from its root and generates beside the catalog', () => {
+  const root = join(fixture({}).root, 'next');
+  mkdirSync(join(root, 'app'), { recursive: true });
+  writeFileSync(join(root, 'app', 'page.tsx'), 'export default () => <h1>Welcome back</h1>;\n');
+  const init = cli(root, 'init', '--no-install');
+  expect(init.stdout).toContain('`createCopy(catalog)` from the generated copy/generated.');
+  expect(read(root, 'prosebook.config.ts')).toContain("scan: { dirs: ['.'] },");
+  expect(cli(root, 'generate').code).toBe(0);
+  expect(existsSync(join(root, 'src'))).toBe(false);
+  expect(cli(root, 'scan').stderr).toContain('app/page.tsx:1:26 hardcoded text "Welcome back"');
 });
 
 test("scan and check report a read whose key a pruned build can't see", () => {

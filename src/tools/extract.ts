@@ -70,6 +70,8 @@ export interface ExtractPlan {
   warnings: string[];
   /** What said which placeholders are numbers and dates: `TypeScript`, or `syntax` alone. */
   types: string;
+  /** The files TypeScript had no project for, from the root, whose placeholders the syntax alone typed. */
+  untyped: string[];
 }
 
 const MODULE = 'prosebook/react';
@@ -982,11 +984,14 @@ export async function planExtract(
   try {
     // One file at a time: each plan sees the entries the ones before it added.
     const files: FilePlan[] = [];
+    const untyped: string[] = [];
     for (const path of paths) {
       const kinds = new Map<string, ValueKind>();
       const nullable = new Set<string>();
       const textChildren = new Set<number>();
-      if (oracle) {
+      if (oracle && !(await oracle.holds(path))) {
+        untyped.push(relative(config.root, path).replaceAll('\\', '/'));
+      } else if (oracle) {
         const code = readFileSync(path, 'utf8');
         const spans = jsxExpressions(path, code);
         (await oracle.kinds(path, spans)).forEach((info: ValueInfo | undefined, i) => {
@@ -1008,7 +1013,7 @@ export async function planExtract(
       plan.warnings.unshift(...(warnings.get(path) ?? []));
       files.push(plan);
     }
-    return { files, entries, warnings: repeated(known, entries, shared), types: oracle?.source ?? 'syntax' };
+    return { files, entries, warnings: repeated(known, entries, shared), types: oracle?.source ?? 'syntax', untyped };
   } finally {
     await oracle?.close();
   }

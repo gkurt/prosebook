@@ -21,7 +21,7 @@ The full reference. For an overview, see the [README](README.md).
 ## Integrations
 
 Without an integration, run `prosebook generate` yourself, which writes `src/copy/`: a module per locale and an `index.ts` with
-the types.
+the types. In a project with no `src`, `prosebook init` sets `out` to `copy/generated` and `scan.dirs` to the root.
 
 A dev server generates on start and on every edit. A build writes nothing, so a checkout stays as committed whatever builds it:
 it bundles the catalog as it reads then, and needs the generated modules on disk only to resolve their imports. Commit

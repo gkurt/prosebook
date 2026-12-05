@@ -129,6 +129,29 @@ export function looksLikeCode(text: string): boolean {
   return /(?:^|\s)(?:&&|\|\|)(?=\s)/.test(text) || /(?:^|\s)--?[a-z][\w-]*(?=\s|$)/.test(text) || /^\s*(?:sudo|\$)\s/.test(text);
 }
 
+/**
+ * A run's text with each value's code taken out of its `${…}`, which stays as a token: the code is no words, so the
+ * `&&` of `${a && b}` doesn't make a sentence a shell command.
+ */
+function holesEmptied(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    if (!text.startsWith('${', i)) {
+      out += text[i];
+      continue;
+    }
+    let depth = 0;
+    let j = i + 1;
+    for (; j < text.length; j++) {
+      if (text[j] === '{') depth++;
+      else if (text[j] === '}' && --depth === 0) break;
+    }
+    out += '${}';
+    i = j;
+  }
+  return out;
+}
+
 /** A utility class, as Tailwind's are written: `block`, `h-full`, `md:px-2`, `cursor-[inherit]`, `w-1/2`, `!mt-0`. */
 const UTILITY_CLASS = /^!?-?[a-z][a-z0-9]*(?:[-:/.][a-z0-9]+|-?\[[^\]\s]+\]|:)*$/;
 /** What only a utility class says: a variant, a bracketed value, a number after a dash, a fraction. */
@@ -351,7 +374,7 @@ export function hardcodedText(file: string, code: string, options: Pick<ScanOpti
   const reported = new Set<number>();
   const report = (node: Node, text: string, where: string, via: Hardcoded['via'], inside: readonly string[], phrase = false) => {
     const trimmed = text.replace(/\s+/g, ' ').trim();
-    if (!LETTER.test(trimmed) || looksLikeCode(trimmed)) return;
+    if (!LETTER.test(trimmed) || looksLikeCode(holesEmptied(trimmed))) return;
     // A call's or a property's value may be a code, `new TeamError('not-found')`, `ORPCError('UNAUTHORIZED')`,
     // or a category, `message: 'messages'`.
     if (via !== 'jsx' && (IDENTIFIER.test(trimmed) || CAMEL.test(trimmed) || (via === 'call' && CONSTANT.test(trimmed)))) return;
