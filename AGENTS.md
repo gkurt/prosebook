@@ -64,7 +64,7 @@ Runtime (`prosebook`, `prosebook/react`, `prosebook/react/server`, `prosebook/pr
 - `src/runtime/relative.ts`: relative times, `relativeTime`, which the generated index imports and puts in the
   catalog's `relative` only where a message or a relative format says one (`saysRelative`, `generate.ts`), so
   an app saying none ships none of it. `relativeOf` picks the unit (the largest the time has a whole one of,
-  rounded, carried to the unit above where rounding reaches it; under the smallest, now; past `date.after`,
+  rounded, a day until 42 hours (`ONE_DAY_UNTIL`), carried to the unit above where rounding reaches it; under the smallest, now; past `date.after`,
   a date) and the next moment it reads otherwise, stepping through the marks where it could: half a unit,
   a unit's length, now and the date. `relativeText` formats it, and `clockOf` is a copy's clock. It keeps
   a number `now` until the copy is first watched (a binding subscribes once hydrated), each public read's `due`

@@ -52,7 +52,11 @@ describe('which unit a time is counted in, and how it rounds', () => {
     [59 * MIN + 40 * S, { unit: 'hour', value: -1 }],
     [5 * H, { unit: 'hour', value: -5 }],
     [23 * H + 40 * MIN, { unit: 'day', value: -1 }],
-    [36 * H, { unit: 'day', value: -2 }],
+    // A day reads as one until 42 hours: 38 hours back was most likely yesterday.
+    [38 * H, { unit: 'day', value: -1 }],
+    [42 * H - 1, { unit: 'day', value: -1 }],
+    [42 * H, { unit: 'day', value: -2 }],
+    [60 * H, { unit: 'day', value: -3 }],
     [6 * D + 13 * H, { unit: 'week', value: -1 }],
     [25 * D, { unit: 'week', value: -4 }],
     [31 * D, { unit: 'month', value: -1 }],
@@ -69,6 +73,8 @@ describe('which unit a time is counted in, and how it rounds', () => {
     [-61 * S, { unit: 'minute', value: 1 }],
     [-2 * H, { unit: 'hour', value: 2 }],
     [-(23 * H + 40 * MIN), { unit: 'day', value: 1 }],
+    [-38 * H, { unit: 'day', value: 1 }],
+    [-42 * H, { unit: 'day', value: 2 }],
     [-10 * D, { unit: 'week', value: 1 }],
   ])('%p ms ahead reads as %p', (ago, expected) => {
     expect(shown(ago)).toEqual(expected as never);
@@ -99,7 +105,9 @@ describe('when a time next reads differently', () => {
     [60 * S, {}, 30 * S, '2 minutes ago'],
     [3 * H, {}, 30 * MIN, '4 hours ago'],
     [3 * H, { rounding: 'down' }, 1 * H, '4 hours ago'],
-    [36 * H, {}, 24 * H, '3 days ago'],
+    [36 * H, {}, 6 * H, '2 days ago'],
+    [42 * H, {}, 18 * H, '3 days ago'],
+    [-48 * H, {}, 6 * H + 1, 'tomorrow'],
     // Ahead of now, a count rounding half away from zero changes a moment past its half.
     [-2 * H, {}, 30 * MIN + 1, 'in 1 hour'],
     [-(23 * H + 40 * MIN), {}, 10 * MIN + 1, 'in 23 hours'],

@@ -993,8 +993,10 @@ formats: {
 - A time is counted in the largest unit it has a whole one of, from `largest` down to `smallest`, `skip` left out (quarters
   unless said). The units' lengths are fixed: a day is 24 hours, a week 7 days, a month 30 days, a quarter 90 days, a year 365
   days, so every page and every locale counts alike.
-- `rounding: 'nearest'` (the default) rounds in its unit, and moves to the unit above where it reaches it: 1 day and 14 hours
-  is "2 days ago", 23 hours and 40 minutes "yesterday". `down` counts whole units only.
+- `rounding: 'nearest'` (the default) rounds in its unit, and moves to the unit above where it reaches it: 2 days and 14
+  hours is "3 days ago", 23 hours and 40 minutes "yesterday". A day is the exception, one until 42 hours, as other date
+  libraries count it, so a time 38 hours back, most likely yesterday by the calendar, reads "yesterday". `down` counts whole
+  units only.
 - `numeric` and `style` are `Intl.RelativeTimeFormat`'s: `auto` (the default) says "yesterday", `always` "1 day ago".
 - Under one of the smallest unit, a time is now: `Intl`'s word for it, or what `now` says, text or an entry, given `{tense}`,
   `past` or `future`. It is checked as the catalog loads; a tag in it renders as the message's own do.

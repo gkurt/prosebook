@@ -324,8 +324,9 @@ export interface RelativeFormatOptions {
   /** Units between those left out. Quarters unless said: `[]` counts in them too. */
   readonly skip?: readonly RelativeUnit[];
   /**
-   * How a time is counted in its unit: `nearest` rounds, so 1 day and 14 hours is "2 days ago", and
-   * reaching the unit above moves to it (23 hours and 40 minutes is "yesterday"); `down` counts whole
+   * How a time is counted in its unit: `nearest` rounds, so 2 days and 14 hours is "3 days ago", a day
+   * staying one until 42 hours, and reaching the unit above moves to it (23 hours and 40 minutes is
+   * "yesterday"); `down` counts whole
    * units only, "1 day ago". Nearest unless said.
    */
   readonly rounding?: 'nearest' | 'down';

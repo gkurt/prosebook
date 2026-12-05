@@ -28,6 +28,10 @@ export const RELATIVE_UNITS: readonly (readonly [RelativeUnit, number])[] = [
   ['second', 1000],
 ];
 
+// A day reads as one until 42 hours, not 36, as other date libraries count: a time 38 hours back was most
+// likely yesterday by the calendar, which a heading above it may say, and "2 days ago" would contradict it.
+const ONE_DAY_UNTIL = 1.75 * DAY;
+
 /** What a relative time reads as: a count of a unit (negative in the past, as `Intl` takes it), now, or a date. */
 export type RelativeShown = { unit: RelativeUnit; value: number } | { now: 'past' | 'future' } | { date: true };
 
@@ -56,6 +60,7 @@ function shownAt(ago: number, units: Units, options: RelativeFormatOptions): Rel
   let n = (options.rounding === 'down' ? Math.floor : Math.round)(size / units[at]![1]);
   // Rounding may reach the unit above: 23 hours and 40 minutes is a day.
   if (at > 0 && n * units[at]![1] >= units[at - 1]![1]) n = Math.round(size / units[--at]![1]);
+  if (n === 2 && units[at]![0] === 'day' && size < ONE_DAY_UNTIL) n = 1;
   return { unit: units[at]![0], value: ago < 0 ? n : -n };
 }
 
@@ -76,6 +81,7 @@ export function relativeOf(at: number, now: number, options: RelativeFormatOptio
     if ('date' in current && ago > 0) return { shown };
     const marks = [0, ...units.flatMap(([, s]) => [s, -s])];
     if (options.date !== undefined) marks.push(options.date.after, -options.date.after);
+    if (options.rounding !== 'down') marks.push(ONE_DAY_UNTIL, -ONE_DAY_UNTIL);
     // The unit below's too, ahead of now: a time carried into a unit by rounding drops back at one of its halves.
     const i = 'unit' in current ? units.findIndex(([u]) => u === current.unit) : units.length;
     const below = ago < 0 && options.rounding !== 'down' ? 2 : 1;
