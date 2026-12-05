@@ -1,0 +1,36 @@
+name: Setup
+
+# What a new user does, against real starters and a real install: the packed tarball installed with each package
+# manager, `prosebook init` (installing deictic in the same run), extract, generate, check, the starter's typecheck
+# and build (scripts/setup-matrix.mts). Weekly, as the starters and the package managers change under it.
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Pairs to run, as <starter>:<pm>, a starter or :<pm>, comma-separated (default: the matrix in the script)'
+        required: false
+
+jobs:
+  setup:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, only: '' }
+          # Windows, where paths and shells differ: npm and pnpm, each with a Vite starter and a server-rendered one.
+          - { os: windows-latest, only: 'vite-react:npm,next:npm,vite-vue:pnpm,sveltekit:pnpm' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: latest
+      - run: bun i --frozen-lockfile
+      - run: bun run setup-matrix ${{ (inputs.only || matrix.only) && format('--only {0}', inputs.only || matrix.only) || '' }}
+        shell: bash

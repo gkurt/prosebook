@@ -20,6 +20,7 @@ bun run example    # build, then the Vite example's dev server (`tsdown --watch`
 bun run examples:generate     # build, then `prosebook generate` in every example and the site
 bun run examples:smoke <name>  # an example's production build, served and checked (after its `build`)
 bun run e2e        # build, then the Vite example's Playwright suite (`bunx playwright install chromium` once)
+bun run setup-matrix [--only <starter>:<pm>]  # the packed tarball in fresh starters with npm, pnpm, yarn and bun: init, extract, check, typecheck, build (network; weekly in setup.yml)
 bun run size       # the runtime and each binding, minified and gzipped from dist, against budgets (after `build`)
 bun run types:oldest # dist's types and test/types.test.ts's expectations on TypeScript 5.0, the peer range's oldest (after `build`)
 bun run dev        # build, then the homepage's dev server (site/, Astro), with the copy inspector
@@ -571,7 +572,6 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   model (`idOf`), so a model reached through another provider keeps its answers only under an `id`; and `languageTranslator`, a `Translator` over
   a language model, the prompt in and the reply's text out. Its cost is the AI Gateway's where it says
   one, else the tokens at the `price` given.
-- `src/tools/setup.ts`: what `prosebook init` does past the config and catalog (`cli.ts`'s `init`): deictic installed with
   `src/prose.ts` is `prosebook/prose`: `proseJudge` and `proseTranslator` over Prose's chat completions API
   with `fetch` alone, no `ai`, the judge's questions as a strict JSON Schema, its `references` (voice samples)
   on every request, `ask` false without `SLASHY_API_KEY`. Past 30 seconds Prose answers 200 and sends its error
@@ -579,11 +579,14 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   their codes (`RETRY_CODE`), and says the fix for the rest (`FIXES`). `src/models.ts` is what both entries
   share and nothing of the tools': the judge's instructions and schema (`judgeInstructions`, `judgeSchema`),
   reading its answer (`readJudgeOutput`) and `priced`.
+- `src/tools/setup.ts`: what `prosebook init` does past the config and catalog (`cli.ts`'s `init`): deictic installed with
   the project's package manager where the project can't import it (`--no-install` says the command), and the integration
   added to the bundler's config (`bundlerOf`, from the dependencies) through deictic's own editor, `deictic/setup`'s
   `addToConfig`, imported from the project by path (`packageDir`, `exported`): Node keeps the failed lookup from before the
   install for the process, so `require.resolve` misses it. An install counts by what landed, not its exit code (pnpm 11
-  fails over ignored build scripts). Last in the list, as deictic goes first; Next's and Metro's configs wrapped.
+  fails over ignored build scripts). Last in the list, as deictic goes first; Next's and Metro's configs wrapped. The
+  config `init` writes for a Next app sets `importExtension: ''`, which Next's integration requires (`bundlerOf` again).
+  `scripts/setup-matrix.mts` runs all of it for real: the packed tarball in fresh starters, with each package manager.
   Bun, a config it can't read, or a deictic without that editor get the snippet. `test/setup.test.ts` runs it in folders
   outside the repo, so nothing above them is found.
 - `src/tools/find.ts`: `prosebook find`, entries by the words they say in any arm (lint's `readings`)

@@ -38,6 +38,7 @@ bun run examples:generate
 bun run --cwd examples/next dev    # run one
 bun run examples:smoke vite        # serve an example's production build and check it (after its build)
 bun run e2e                        # the Vite example's Playwright tests, in Chromium (bunx playwright install chromium once)
+bun run setup-matrix --only vite-react:npm  # a fresh starter set up from the packed tarball, as a new user would (network)
 bun run size                       # what the runtime and each binding weigh, gzipped, against budgets (after build)
 bun run types:oldest               # the published types on TypeScript 5.0, the oldest the peer range takes (after build)
 ```

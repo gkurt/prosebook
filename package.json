@@ -234,6 +234,7 @@
     "example": "tsdown && bun run --cwd examples/vite dev",
     "examples:generate": "tsdown && bun run --filter 'example-*' --filter site generate",
     "examples:smoke": "bun scripts/smoke.mts",
+    "setup-matrix": "bun scripts/setup-matrix.mts",
     "e2e": "tsdown && bun run --cwd examples/vite e2e",
     "size": "bun scripts/size.mts",
     "types:oldest": "bun scripts/oldest-typescript.mts",

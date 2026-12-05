@@ -57,7 +57,7 @@ import {
   type ScanResult,
 } from './tools/scan.ts';
 import { lintScanned, scannedMessages, type PlacedFinding } from './tools/scanned.ts';
-import { setUp } from './tools/setup.ts';
+import { bundlerOf, setUp } from './tools/setup.ts';
 import { SYNTAX_NAME } from './tools/syntax.ts';
 import { fixTestText, testTextIn } from './tools/tests.ts';
 import { todoOf } from './tools/todo.ts';
@@ -1602,15 +1602,16 @@ prosebook: rewrote ${summary}.`);
 
 /**
  * The config `init` writes. A project with no `src` keeps its code under its root, as `configAt` reads it: `scan` reads
- * from there, and the generated modules go beside the catalog, not into a `src` of their own.
+ * from there, and the generated modules go beside the catalog, not into a `src` of their own. Next's build refuses the
+ * `.js` imports the generated index writes by default, as Turbopack doesn't resolve them to `.ts`.
  */
-const sampleConfig = (src: boolean) => `import { defineConfig } from 'prosebook/config';
+const sampleConfig = (src: boolean, next: boolean) => `import { defineConfig } from 'prosebook/config';
 
 export default defineConfig({
   catalog: 'copy/catalog',
   locales: 'copy/locales',
   out: '${src ? 'src/copy' : 'copy/generated'}',
-  source: 'en',${src ? '' : "\n  // The folders the code is in, which scan and extract read.\n  scan: { dirs: ['.'] },"}
+  source: 'en',${src ? '' : "\n  // The folders the code is in, which scan and extract read.\n  scan: { dirs: ['.'] },"}${next ? "\n  // Turbopack resolves `./en` to `en.ts`, but not `./en.js`.\n  importExtension: ''," : ''}
   // Write messages in Unicode MessageFormat 2 rather than ICU MessageFormat:
   // messageFormat: 2,
 });
@@ -1638,7 +1639,7 @@ const SAMPLE_CATALOG = `${SCHEMA_LINE}
 async function init(root: string, install: boolean): Promise<number> {
   const configured = CONFIG_FILES.find((f) => existsSync(join(root, f)));
   if (configured === undefined) {
-    writeFileSync(join(root, 'prosebook.config.ts'), sampleConfig(existsSync(join(root, 'src'))));
+    writeFileSync(join(root, 'prosebook.config.ts'), sampleConfig(existsSync(join(root, 'src')), bundlerOf(root) === 'next'));
     out('created prosebook.config.ts');
   }
   const catalogDir = join(root, 'copy', 'catalog');

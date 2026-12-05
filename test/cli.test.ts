@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { editEntry, importTranslations } from 'prosebook/tools';
@@ -107,6 +107,29 @@ test('init in a project with no src scans from its root and generates beside the
   expect(existsSync(join(root, 'src'))).toBe(false);
   expect(cli(root, 'scan').stderr).toContain('app/page.tsx:1:26 hardcoded text "Welcome back"');
   expect(init.stdout).toContain('`prosebook extract`');
+});
+
+/** An app of its own under the test folder: a package.json ends the self-reference to prosebook, so it's linked in. */
+function app(name: string, manifest: object): { root: string; [Symbol.dispose]: () => void } {
+  const root = join(fixture({}).root, name);
+  mkdirSync(join(root, 'src'), { recursive: true });
+  mkdirSync(join(root, 'node_modules'));
+  writeFileSync(join(root, 'package.json'), JSON.stringify(manifest));
+  const link = join(root, 'node_modules', 'prosebook');
+  symlinkSync(join(import.meta.dir, '..'), link, 'junction');
+  // Unlinked after, so nothing walking the test folder later goes round the repo.
+  return { root, [Symbol.dispose]: () => unlinkSync(link) };
+}
+
+test("init writes a config Next builds with, whose index imports what Turbopack resolves, and leaves Vite's as it was", () => {
+  using next = app('next-app', { dependencies: { next: '16' } });
+  expect(cli(next.root, 'init', '--no-install').code).toBe(0);
+  expect(read(next.root, 'prosebook.config.ts')).toContain("importExtension: '',");
+  expect(cli(next.root, 'generate').code).toBe(0);
+  expect(read(next.root, 'src/copy/index.ts')).not.toContain("'./en.js'");
+  using vite = app('vite-app', { devDependencies: { vite: '8' } });
+  expect(cli(vite.root, 'init', '--no-install').code).toBe(0);
+  expect(read(vite.root, 'prosebook.config.ts')).not.toContain('importExtension');
 });
 
 test('init offers extract only where there is JSX, which extract alone reads, and says a file it leaves as it is', () => {

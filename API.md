@@ -67,7 +67,8 @@ export default withProsebook({/* your Next config */});
 
 - Takes the config as an object or as Next's phase function; [options](#integration-options) go second.
 - `next dev` generates first and again on every edit; `next build` writes nothing.
-- Turbopack doesn't resolve `./en.js` to `en.ts`: set `importExtension: ''` in the prosebook config.
+- Turbopack doesn't resolve `./en.js` to `en.ts`: set `importExtension: ''` in the prosebook config, as `prosebook init`
+  does in a Next app.
 - Turbopack only: Next 16 fails a Turbopack build whose config has a `webpack` key.
 
 ### webpack and Rspack

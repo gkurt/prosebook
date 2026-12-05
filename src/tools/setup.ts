@@ -50,8 +50,8 @@ const INTEGRATIONS: Record<Exclude<Bundler, 'bun'>, Integration> = {
   next: {
     files: extensions('next.config'),
     entry: { imports: [['{ withProsebook }', 'prosebook/next']], value: '', wrap: 'withProsebook' },
+    // No `next`: init writes `importExtension: ''` in the config it makes for Next, and the build says it of any other.
     snippet: "import { withProsebook } from 'prosebook/next';\n\nexport default withProsebook(nextConfig);",
-    next: "Turbopack doesn't resolve './en.js' to en.ts: set importExtension: '' in the prosebook config",
   },
   astro: {
     files: extensions('astro.config'),
