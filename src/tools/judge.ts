@@ -80,7 +80,7 @@ export const modelsAsked = (judge: Pick<JudgeConfig, 'models'>): Judge[] => judg
 export interface JudgeConfig {
   /**
    * The models, the one trusted most first: `decisionJudge(model)` or `languageJudge(model)` from
-   * `prosebook/ai`, or `Judge`s of your own, for a model the AI SDK doesn't reach. The first that
+   * `prosebook/ai`, `proseJudge()` from `prosebook/prose`, or `Judge`s of your own, for a model the AI SDK doesn't reach. The first that
    * answered an entry decides whether it breaks a guideline, and gives its suggestion; the rest stand in
    * where it hasn't answered, as when it isn't asked here.
    */

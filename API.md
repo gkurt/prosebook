@@ -1214,7 +1214,8 @@ prosebook: translated 11 entries into de, and accepted 1 stale one(s) as still r
 - **`batch`** is how many entries one request holds, 40 unless set. When the command names no locale, prosebook
   translates every locale the catalog has. To translate a locale with no file yet, name the locale, as `prosebook translate fr`.
 - `languageTranslator` takes any AI SDK language model, with `ai` installed, and a `price` in US dollars per million tokens
-  to say what a run cost. A `Translator` of your own is `{ id, translate({ prompt, locale }) }`, returning `{ text }`.
+  to say what a run cost. `proseTranslator` from `prosebook/prose` asks [Prose](#prose), with no `ai` installed. A
+  `Translator` of your own is `{ id, translate({ prompt, locale }) }`, returning `{ text }`.
 
 Without a model in the config, `todo --prompt` writes the same prompt for a model of your own choosing, and `import` reads the
 YAML block out of the reply:
@@ -1562,6 +1563,37 @@ warn  copy/catalog/home.yaml:4:1 home.greeting: [voice/own-words] breaks this gu
   leaves it. Read it first. The docs and text in code show it, as they'd be written, and are edited by hand.
 - `{ suggest: false }` asks for the answers alone. A `Judge` of your own suggests by giving `suggestion` beside
   `probabilities`; `decisionJudge` gives none.
+
+#### Prose
+
+[Prose](https://labs.slashy.com) is Slashy's writing model. `prosebook/prose` asks it over its own API, with no `ai`
+package to install: `proseJudge` answers the questions and rewrites an entry that breaks a guideline, as `languageJudge`
+does, and `proseTranslator` translates.
+
+```ts
+import { proseJudge, proseTranslator } from 'prosebook/prose';
+
+export default defineConfig({
+  judge: { models: [decisionJudge(typeSafeAi.decisionModel('jev-latest')), proseJudge()] },
+  translate: { model: proseTranslator() },
+});
+```
+
+- **The key** is `SLASHY_API_KEY`, from labs.slashy.com/keys, or `apiKey`. Without one, `proseJudge` is `ask: false`, so the
+  answers already in the lock count, and `proseTranslator` says it has no key.
+- **`references`** are up to five samples of the copy's voice, which Prose matches in its rewrites and translations. Each
+  is a public link Prose reads, the text itself, or `{ text, author: 'me' }`.
+
+  ```ts
+  proseJudge({ references: [{ text: 'Your order ships tomorrow. We’ll email the tracking link.', author: 'me' }] }),
+  ```
+
+- **The lock names it `prose/echo`**, `id` naming it otherwise. A run's cost is at Prose's prices, $1 per million input
+  tokens and $2.50 per million output, unless `price` says otherwise.
+- Prose gives no logprobs, so its probabilities are the numbers it writes, as any language model's are. Put a decision
+  model first in `models` to decide, and Prose's rewrite is shown, as the decision model gives none.
+- `model`, `baseURL`, `temperature`, `maxRetries` (2: a request refused with 429, 502 or 503 is asked again), `headers` and
+  `fetch` are passed through.
 
 #### Approving
 

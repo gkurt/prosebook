@@ -208,6 +208,13 @@
         "default": "./dist/ai.js"
       }
     },
+    "./prose": {
+      "prosebook@dev": "./src/prose.ts",
+      "import": {
+        "types": "./dist/prose.d.ts",
+        "default": "./dist/prose.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

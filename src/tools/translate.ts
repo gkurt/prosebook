@@ -34,7 +34,7 @@ export interface Translator {
 }
 
 export interface TranslateConfig {
-  /** `languageTranslator(model)` from `prosebook/ai`, or a `Translator` of your own. */
+  /** `languageTranslator(model)` from `prosebook/ai`, `proseTranslator()` from `prosebook/prose`, or a `Translator` of your own. */
   model: Translator;
   /** How many entries one request holds: 40 by default. Fewer keeps each reply short enough to come back whole. */
   batch?: number;

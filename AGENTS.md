@@ -134,7 +134,7 @@ Runtime (`prosebook`, `prosebook/react`, `prosebook/react/server`, `prosebook/pr
   imports `prosebook/svelte` by name, and its types name prosebook by package, as they ship beside it.
 
 Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/config`, `prosebook/vite`, `prosebook/next`, `prosebook/webpack`, `prosebook/metro`, `prosebook/bun`,
-`prosebook/astro`, `prosebook/ai`, the CLI):
+`prosebook/astro`, `prosebook/ai`, `prosebook/prose`, the CLI):
 
 - `src/tools/config.ts`: the config, its defaults and loading, and which rule runs at what severity.
   `catalog: false` resolves to `inCode`, refusing the options only a catalog reads (`CATALOG_ONLY`).
@@ -572,6 +572,13 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   a language model, the prompt in and the reply's text out. Its cost is the AI Gateway's where it says
   one, else the tokens at the `price` given.
 - `src/tools/setup.ts`: what `prosebook init` does past the config and catalog (`cli.ts`'s `init`): deictic installed with
+  `src/prose.ts` is `prosebook/prose`: `proseJudge` and `proseTranslator` over Prose's chat completions API
+  with `fetch` alone, no `ai`, the judge's questions as a strict JSON Schema, its `references` (voice samples)
+  on every request, `ask` false without `SLASHY_API_KEY`. Past 30 seconds Prose answers 200 and sends its error
+  late in the body, so `complete` reads the body before the status; it asks again on 429, 502 and 503 and
+  their codes (`RETRY_CODE`), and says the fix for the rest (`FIXES`). `src/models.ts` is what both entries
+  share and nothing of the tools': the judge's instructions and schema (`judgeInstructions`, `judgeSchema`),
+  reading its answer (`readJudgeOutput`) and `priced`.
   the project's package manager where the project can't import it (`--no-install` says the command), and the integration
   added to the bundler's config (`bundlerOf`, from the dependencies) through deictic's own editor, `deictic/setup`'s
   `addToConfig`, imported from the project by path (`packageDir`, `exported`): Node keeps the failed lookup from before the
