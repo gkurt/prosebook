@@ -354,9 +354,11 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   with no `"use client"`, `serverSide`) reads `t` and `rich` from the app's own `createServerCopy` reader, the first
   module exporting one (`SERVER_READER`), and is made `async` to await it (`serverCall`); with no reader it's left.
 - `src/tools/types.ts`: what kind of value a JSX expression holds and whether it may be null, and what
-  a component takes as `children`, from TypeScript 7's `unstable/async` API (an optional peer, whose
-  `TypeFlags` are numbered unlike TypeScript 5's) or, without it, from the expression's syntax. Not `unstable/sync`: under Bun on
-  Linux and macOS it throws, and CI runs there.
+  a component takes as `children`, from the project's own TypeScript (`installedTypescript`, found from the root, else
+  prosebook's): 7's `unstable/async` API (an optional peer, whose `TypeFlags` are numbered unlike TypeScript 5's), or
+  5's and 6's compiler API (`classicOracle`, a program per tsconfig, typed against the repo's `typescript-5`), or, without
+  either, the expression's syntax. Not `unstable/sync`: under Bun on Linux and macOS it throws, and CI runs there. A union
+  of strings and numbers is `mixed` (`kindOfUnion`), which `extract` gives as `String(x)`.
 - `src/tools/bundle.ts`: what the bundler integrations share: `keeper`, the unseen reads that are a
   copy's and the error they fail a build with, `scanSources` for bundlers that load a locale before
   the code reading it, the pruned locale module, the catalog watcher (`watchCatalog`, which loads the

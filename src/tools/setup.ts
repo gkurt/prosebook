@@ -180,7 +180,7 @@ async function configEditor(
 }
 
 /** The folder `name` is installed in, from the project's `node_modules` up, as Node looks. */
-function packageDir(project: string, name: string): string | undefined {
+export function packageDir(project: string, name: string): string | undefined {
   for (let at = project; ; at = dirname(at)) {
     const dir = join(at, 'node_modules', name);
     if (existsSync(join(dir, 'package.json'))) return dir;
@@ -189,7 +189,7 @@ function packageDir(project: string, name: string): string | undefined {
 }
 
 /** The file a package's `exports` maps `subpath` to for Node's `import`: its `node`, `import` or `default` condition. */
-function exported(exports: unknown, subpath: string): string | undefined {
+export function exported(exports: unknown, subpath: string): string | undefined {
   const pick = (target: unknown): string | undefined => {
     if (typeof target === 'string') return target;
     if (typeof target !== 'object' || target === null) return undefined;

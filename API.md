@@ -1800,9 +1800,10 @@ profile.hi-read-the-terms:
   `createServerCopy` made, and `t('…')` or `rich('…', { … })` where `<Text>` would stand. A page made `async` for it stays
   one. Without such a module, server components are left as they are, with a warning.
 - `{n} {n === 1 ? 'file' : 'files'}` becomes one plural. A sentence whose parts code picks stays, with a warning.
-- Placeholders are typed through the project's TypeScript 7: a number becomes `{n, number}`, a `Date` `{when, date, medium}`, a
-  number before a plural noun a plural. Without TypeScript 7, the placeholder's syntax decides the type. The rest of
-  prosebook, its types included, takes TypeScript 5 and up.
+- Placeholders are typed through the project's own TypeScript, 5 and up: a number becomes `{n, number}`, a `Date`
+  `{when, date, medium}`, a number before a plural noun a plural, and strings and numbers both, as a page number or `…`,
+  `String(page)`. Without TypeScript, or for a file no tsconfig holds, the placeholder's syntax decides the type. The
+  report names the TypeScript it read, with its version.
 - Code-like text, `<code>`, `<pre>`, `<kbd>` and `prosebook-ignore` lines stay.
 - Draft contexts and args are warnings in `generate` and `check` until rewritten.
 

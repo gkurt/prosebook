@@ -1546,7 +1546,7 @@ async function runExtract(config: ResolvedConfig, paths: string[], write: boolea
   const untyped =
     plan.untyped.length === 0 ? '' : `, but from the code alone in ${plan.untyped.join(', ')}, which no tsconfig project holds`;
   out(`
-Placeholder types: ${plan.types === 'syntax' ? 'read from the code alone (no TypeScript 7 project found)' : `from ${plan.types}${untyped}`}.`);
+Placeholder types: ${plan.types === 'syntax' ? 'read from the code alone (no TypeScript project found)' : `from ${plan.types}${untyped}`}.`);
   if (!write) {
     out(`prosebook: would extract ${summary}. Run again with --write to apply.`);
     return 0;

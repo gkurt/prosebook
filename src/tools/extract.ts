@@ -671,7 +671,11 @@ function planFile(path: string, ctx: Context): FilePlan {
       if (kind === 'node') markup.push(code.slice(expr.start, expr.end));
       const name = argName(expr);
       // React renders null as nothing, as a message does an empty string; a string argument takes no null.
-      if (kind === 'string' && ctx.nullable.has(`${expr.start}:${expr.end}`)) values.set(name, `${values.get(name)} ?? ''`);
+      // Set from the source, as a value the sentence shows twice comes here twice.
+      const source = `${code.slice(expr.start, expr.end)}${ctx.nullable.has(`${expr.start}:${expr.end}`) ? ` ?? ''` : ''}`;
+      if (kind === 'string') values.set(name, source);
+      // Strings and numbers both, as a page number or '…' is: the text React shows, a number written as it is.
+      if (kind === 'mixed') values.set(name, `String(${source})`);
       return `{${name}${kind === 'number' ? ', number' : kind === 'date' ? ', date, medium' : ''}}`;
     };
 
@@ -787,9 +791,9 @@ function planFile(path: string, ctx: Context): FilePlan {
       const source = code.slice(e.start, e.end);
       let name = nameOf(e);
       for (let n = 2; values.some(([v]) => v === name); n++) name = `${nameOf(e)}${n}`;
-      values.push([name, source]);
-      args[name] = `TODO: what \`${source}\` holds`;
       const kind = ctx.kinds.get(`${e.start}:${e.end}`) ?? syntaxKind(e);
+      values.push([name, kind === 'mixed' ? `String(${source})` : source]);
+      args[name] = `TODO: what \`${source}\` holds`;
       message += `{${name}${kind === 'number' ? ', number' : kind === 'date' ? ', date, medium' : ''}}${escapeIcu(quasis[i + 1]!.value.cooked)}`;
     });
     return { text: code.slice(template.start + 1, template.end - 1), message, values, args };

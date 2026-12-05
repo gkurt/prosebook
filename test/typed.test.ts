@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import { draftPlurals, formatDiff, generate, planExtract, readLock, singularOf, wordDiff } from 'prosebook/tools';
 
@@ -66,7 +66,7 @@ export function Inbox({ user, files, when, children }: { user: { name: string };
       'src/Inbox.tsx': COMPONENT,
     });
     const plan = await planExtract(config, [join(config.root, 'src', 'Inbox.tsx')]);
-    expect(plan.types).toBe('TypeScript');
+    expect(plan.types).toStartWith('TypeScript 7');
     expect(plan.files[0]!.extractions.map((x) => x.message)).toEqual([
       'Hi {name}, you have {filesCount, plural, one {# file} other {# files}}.',
       'Kept {kept, number} of them.',
@@ -94,7 +94,7 @@ export function Inbox({ user, files, when, children }: { user: { name: string };
       'tools/Kept.tsx': 'export const Kept = ({ kept }: { kept: number }) => <p>Left {kept} of them.</p>;\n',
     });
     const plan = await planExtract(config, [join(config.root, 'src', 'Inbox.tsx'), join(config.root, 'tools', 'Kept.tsx')]);
-    expect(plan.types).toBe('TypeScript');
+    expect(plan.types).toStartWith('TypeScript 7');
     expect(plan.untyped).toEqual(['tools/Kept.tsx']);
     expect(plan.files[0]!.extractions.map((x) => x.message)).toContain('Kept {kept, number} of them.');
   });
@@ -148,6 +148,40 @@ export function Inbox({ user, files, when, children }: { user: { name: string };
     expect(plan.files[0]!.extractions.map((x) => x.replacement)).toEqual([
       '{t("picker.show-drafts")}',
       `<Text id="picker.signed-in-as" values={{ login: login ?? '' }} />`,
+    ]);
+  });
+
+  test("a project on TypeScript 5 or 6 is typed through that compiler's own API", async () => {
+    const config = fixture({
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: { strict: true, jsx: 'react-jsx', module: 'esnext', moduleResolution: 'bundler', noEmit: true },
+      }),
+      'src/Inbox.tsx': COMPONENT,
+      'src/Picker.tsx': [
+        'const Toggle = ({ children }: { children: string }) => <button type="button">{children}</button>;',
+        'export function Picker({ login, page }: { login: string | null; page: number | string }) {',
+        '  return <div><Toggle>Show drafts</Toggle><p>Signed in as {login}</p><p>Go to page {page}</p></div>;',
+        '}',
+      ].join('\n'),
+    });
+    // The project's own TypeScript is the repo's 5.0.
+    mkdirSync(join(config.root, 'node_modules'));
+    symlinkSync(resolve('node_modules', 'typescript-5'), join(config.root, 'node_modules', 'typescript'), 'junction');
+    const plan = await planExtract(
+      config,
+      ['Inbox', 'Picker'].map((name) => join(config.root, 'src', `${name}.tsx`)),
+    );
+    expect(plan.types).toBe('TypeScript 5.0.4');
+    expect(plan.files[0]!.extractions.map((x) => x.message)).toEqual([
+      'Hi {name}, you have {filesCount, plural, one {# file} other {# files}}.',
+      'Kept {kept, number} of them.',
+      'Last sync {when, date, medium}.',
+    ]);
+    expect(plan.files[1]!.extractions.map((x) => x.replacement)).toEqual([
+      '{t("picker.show-drafts")}',
+      `<Text id="picker.signed-in-as" values={{ login: login ?? '' }} />`,
+      // A page number or '…': the text React shows.
+      '<Text id="picker.go-to-page" values={{ page: String(page) }} />',
     ]);
   });
 
