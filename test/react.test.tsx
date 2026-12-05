@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -195,4 +197,13 @@ test('a relative time read as text stays current, rendering again only the compo
   expect([lineRenders, otherRenders]).toEqual([2, 1]);
   await act(async () => root.unmount());
   expect(waiting()).toBe(0);
+});
+
+test("prosebook/react's peer range starts at React 19, whose `use` and context provider it renders with", () => {
+  const source = readFileSync(join(import.meta.dir, '..', 'src', 'react', 'index.tsx'), 'utf8');
+  const manifest = JSON.parse(readFileSync(join(import.meta.dir, '..', 'package.json'), 'utf8')) as {
+    peerDependencies: Record<string, string>;
+  };
+  expect(source).toContain('use(CopyContext)');
+  expect(manifest.peerDependencies.react).toBe('>=19');
 });

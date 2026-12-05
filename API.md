@@ -1262,7 +1262,7 @@ message is padded to the length a translation is likely to reach. Builds through
 
 **Before any setup**, `npx prosebook lint` runs in any codebase: with no config file and no catalog, `lint` and `scan` read
 the [text in the code](#without-a-catalog) under the strict rules, from `src`, or the whole project where there is no `src`,
-and write nothing.
+and write nothing. `scan` also lists the formatting done in code, which `--strict` fails on.
 
 **Broken entries** (a message that doesn't parse, a missing field, drifted placeholders) are reported with their fix and left out;
 every command carries on with the rest and fails at the end. An edit, fix or import is refused only for the problems it brings.
@@ -1578,6 +1578,8 @@ what expressions render (`{pending ? 'Saving…' : 'Save'}`, `{name ?? 'Guest'}`
 keys no code reads, [unseen reads](#pruning), and [tests saying the copy's words](#in-tests) where they could read it by key. Tests
 and stories are left out of the rest, and their helpers (`A.spec.helper.tsx`); mark a deliberate literal with `prosebook-ignore` on its line or the line above.
 `scan.dirs` names the folders read (`src` unset), or single files: `['src', 'desktop/app.config.ts']`.
+JSX is read in `.jsx` and `.tsx` files and in `.js` files that hold it, as Create React App writes components. A file that
+doesn't parse is named, with the parser's error, as its text past that isn't read.
 
 ```ts
 scan: {

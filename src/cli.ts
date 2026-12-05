@@ -45,8 +45,17 @@ import { applyMigrate, planMigrate } from './tools/migrate.ts';
 import { applyRename, planMerge, planRename, type MergePlan } from './tools/rename.ts';
 import { reviewMarkdown, reviewOf, reviewText } from './tools/review.ts';
 import { SarifReport } from './tools/sarif.ts';
-import { inPaths, isReferenced, scan, sourceFiles, unscanned, whereOf as hardcodedWhere } from './tools/scan.ts';
-import { lintScanned, scannedMessages, scannedOf, type PlacedFinding } from './tools/scanned.ts';
+import {
+  inPaths,
+  isReferenced,
+  scan,
+  sourceFiles,
+  unscanned,
+  whereOf as hardcodedWhere,
+  type Formatted,
+  type ScanResult,
+} from './tools/scan.ts';
+import { lintScanned, scannedMessages, type PlacedFinding } from './tools/scanned.ts';
 import { setUp } from './tools/setup.ts';
 import { SYNTAX_NAME } from './tools/syntax.ts';
 import { fixTestText, testTextIn } from './tools/tests.ts';
@@ -477,7 +486,9 @@ function runLint(config: ResolvedConfig, report?: SarifReport, fix = false, unsa
     const read = scoped(config, messages, scope);
     const findings = lintEntries(config, messages, docs, report, (f) => inScope(f.file, scope));
     const errors = findings.filter((f) => f.severity === 'error').length;
-    if (findings.length === 0) out(`prosebook: ${read.length} strings in the ${docs ? 'docs' : 'code'} pass the writing rules`);
+    const passes = read.length === 1 ? 'passes' : 'pass';
+    if (findings.length === 0)
+      out(`prosebook: ${plural(read.length, 'string')} in the ${docs ? 'docs' : 'code'} ${passes} the writing rules`);
     else sayTotals(findings, messages, SCANNED_HINT, docs ? ' in the docs' : '');
     return errors > 0 ? 1 : 0;
   }
@@ -702,7 +713,16 @@ function unjudged(config: ResolvedConfig, messages: readonly Message[], docs: bo
  */
 function entriesOf(config: ResolvedConfig, docs: boolean, report?: SarifReport): Message[] {
   if (docs) return docsOf(config);
-  return config.inCode ? scannedOf(config) : rendered(config, report).catalog.messages;
+  if (!config.inCode) return rendered(config, report).catalog.messages;
+  const result = scan(config.scan, config.root, unscanned(config));
+  sayUnparsed(result);
+  return scannedMessages(config, result.hardcoded);
+}
+
+/** The files the parser stopped in, whose text past that isn't read. */
+function sayUnparsed({ unparsed }: ScanResult): void {
+  for (const { file, error } of unparsed)
+    err(`${file}: couldn't parse it (${error}): the text past that isn't read; fix the syntax, or name the folder under scan.ignore`);
 }
 
 /**
@@ -1297,16 +1317,37 @@ async function runTranslate(config: ResolvedConfig, named: string[]): Promise<nu
   return failed ? 1 : 0;
 }
 
+function reportFormatted(formatted: readonly Formatted[], strict: boolean, report: SarifReport | undefined): void {
+  if (report === undefined) return;
+  report.rule('formatted-in-code', RULES['formatted-in-code']);
+  for (const f of formatted) {
+    const message = `${f.code} formats in code: read ${f.fix}, or mark the line \`prosebook-ignore\` (a folder no person reads: scan.ignore)`;
+    report.add({ rule: 'formatted-in-code', level: strict ? 'error' : 'warning', message, file: f.file, line: f.line, column: f.column });
+  }
+}
+
+/** `1 string`, `2 strings`. */
+const plural = (n: number, noun: string) => `${count(n)} ${noun}${n === 1 ? '' : 's'}`;
+
 function runScan(config: ResolvedConfig, strict: boolean, lintToo: boolean, fix: boolean, report?: SarifReport): number {
   if (config.inCode) {
     // Every string is in the code, by design: what scan finds is what the lint reads.
-    const { hardcoded, files } = scan(config.scan, config.root, unscanned(config));
+    const result = scan(config.scan, config.root, unscanned(config), config.formats, config.source);
+    const { hardcoded, formatted, files } = result;
+    sayUnparsed(result);
     for (const h of hardcoded) out(`${h.file}:${h.line}:${h.column} ${hardcodedWhere(h)}"${h.text}"`);
-    out(`prosebook: scanned ${files} file(s): ${hardcoded.length} string(s), which prosebook lint holds to the writing rules`);
-    return lintToo ? runLint(config, report) : 0;
+    for (const f of formatted) err(`${f.file}:${f.line}:${f.column} formatted in code: ${f.code}: read ${f.fix}`);
+    reportFormatted(formatted, strict, report);
+    out(
+      `prosebook: scanned ${files} file(s): ${plural(hardcoded.length, 'string')}, which prosebook lint holds to the writing rules; ${formatted.length} formatted in code` +
+        (formatted.length > 0 ? ': a copy formats in its locale, or mark a deliberate line `prosebook-ignore`' : ''),
+    );
+    const linted = lintToo ? runLint(config, report) : 0;
+    return strict && formatted.length > 0 ? 1 : linted;
   }
   const { catalog } = rendered(config, report);
   const result = scan(config.scan, config.root, unscanned(config), config.formats, config.source);
+  sayUnparsed(result);
   for (const h of result.hardcoded)
     err(`${h.file}:${h.line}:${h.column} hardcoded ${h.where === 'text' ? 'text ' : hardcodedWhere(h)}"${h.text}"`);
   for (const f of result.formatted) err(`${f.file}:${f.line}:${f.column} formatted in code: ${f.code}: read ${f.fix}`);
@@ -1320,11 +1361,7 @@ function runScan(config: ResolvedConfig, strict: boolean, lintToo: boolean, fix:
     const locate = entryLocator(config.root);
     report.rule('hardcoded-text', RULES['hardcoded-text']);
     report.rule('unused-key', RULES['unused-key']);
-    report.rule('formatted-in-code', RULES['formatted-in-code']);
-    for (const f of result.formatted) {
-      const message = `${f.code} formats in code: read ${f.fix}, or mark the line \`prosebook-ignore\` (a folder no person reads: scan.ignore)`;
-      report.add({ rule: 'formatted-in-code', level, message, file: f.file, line: f.line, column: f.column });
-    }
+    reportFormatted(result.formatted, strict, report);
     for (const h of result.hardcoded) {
       const what = `${hardcodedWhere(h)}"${h.text}"`;
       const message = `${what} is hardcoded: move it into the catalog with \`prosebook extract\`, or mark the line \`prosebook-ignore\``;

@@ -112,7 +112,9 @@ export async function setUp(root: string, { install = true, log, run = runIn }: 
       log(`prosebook: the copy inspector is a deictic plugin: install deictic with ${command}`);
     } else {
       log(`prosebook: ${command}, for the copy inspector`);
-      if (!run(command, project)) log(`prosebook: installing deictic failed: run ${command} yourself`);
+      // What's on disk says, not the exit code: pnpm 11 exits non-zero over build scripts it ignored.
+      if (!run(command, project) && packageDir(project, 'deictic') === undefined)
+        log(`prosebook: installing deictic failed: run ${command} yourself`);
     }
   }
 
@@ -149,12 +151,18 @@ export async function setUp(root: string, { install = true, log, run = runIn }: 
   if (integration.next !== undefined) log(`prosebook: ${integration.next}`);
 }
 
-/** deictic's config editor, from the project: nothing where deictic isn't installed, or is older than it. */
+/**
+ * deictic's config editor, from the project: nothing where deictic isn't installed, or is older than it. Found by path,
+ * not `require.resolve`: Node keeps a lookup that failed before the install, as `installed` does, for the process.
+ */
 async function configEditor(
   project: string,
 ): Promise<((file: string, code: string, entry: ConfigEntry) => string | undefined) | undefined> {
+  const dir = packageDir(project, 'deictic');
+  const target = dir === undefined ? undefined : exported(readJson(join(dir, 'package.json'))?.exports, './setup');
+  if (dir === undefined || target === undefined) return undefined;
   try {
-    const path = createRequire(join(project, 'package.json')).resolve('deictic/setup');
+    const path = join(dir, target);
     const setup = (await import(pathToFileURL(path).href)) as {
       addToConfig?: (file: string, code: string, entry: ConfigEntry) => string | undefined;
     };
@@ -162,6 +170,30 @@ async function configEditor(
   } catch {
     return undefined;
   }
+}
+
+/** The folder `name` is installed in, from the project's `node_modules` up, as Node looks. */
+function packageDir(project: string, name: string): string | undefined {
+  for (let at = project; ; at = dirname(at)) {
+    const dir = join(at, 'node_modules', name);
+    if (existsSync(join(dir, 'package.json'))) return dir;
+    if (dirname(at) === at) return undefined;
+  }
+}
+
+/** The file a package's `exports` maps `subpath` to for Node's `import`: its `node`, `import` or `default` condition. */
+function exported(exports: unknown, subpath: string): string | undefined {
+  const pick = (target: unknown): string | undefined => {
+    if (typeof target === 'string') return target;
+    if (typeof target !== 'object' || target === null) return undefined;
+    for (const [condition, next] of Object.entries(target)) {
+      if (condition !== 'node' && condition !== 'import' && condition !== 'default') continue;
+      const found = pick(next);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  return typeof exports === 'object' && exports !== null ? pick((exports as Record<string, unknown>)[subpath]) : undefined;
 }
 
 /** The project's root: the nearest folder with a package.json, from `dir` up. */

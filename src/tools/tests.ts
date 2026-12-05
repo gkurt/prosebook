@@ -13,7 +13,7 @@ import type { Message } from './catalog.ts';
 import type { ResolvedConfig } from './config.ts';
 import { inlined, TYPE, type MessageFormatElement } from './icu.ts';
 import { messageRegExp } from './matcher.ts';
-import { isUnder, looksLikeCode, sourceFiles, unscanned, type Node } from './scan.ts';
+import { isUnder, langOf, looksLikeCode, sourceFiles, unscanned, type Node } from './scan.ts';
 
 /** A unit or component test beside the app's code: `cart.test.ts`, `Cart.spec.tsx`. Stories are no test. */
 const TEST_FILE = /\.(?:test|spec)(?:\.[\w-]+)*\.[cm]?[jt]sx?$/;
@@ -81,7 +81,7 @@ function calleeName(node: Node): string | undefined {
 
 /** The string literals a file holds that may be text on a page: not an import, a key, a type or a test's title. */
 export function testLiterals(file: string, code: string): TestLiteral[] {
-  const { program } = parseSync(file, code);
+  const { program } = parseSync(file, code, langOf(file));
   const lines = code.split('\n');
   const starts: number[] = [];
   let offset = 0;

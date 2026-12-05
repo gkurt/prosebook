@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -82,4 +82,23 @@ test("wraps Next's config, and says what more webpack needs", async () => {
     "const { ProsebookPlugin } = require('prosebook/webpack');\n\nmodule.exports = { plugins: [new ProsebookPlugin()] };\n",
   );
   expect(said).toContain('extensionAlias');
+});
+
+test('adds prosebook in the run that installs deictic, and trusts the install over its exit code', async () => {
+  const root = project({
+    'package.json': JSON.stringify({ devDependencies: { vite: '8' } }),
+    'package-lock.json': '',
+    'vite.config.ts': 'export default { plugins: [] };\n',
+  });
+  const said: string[] = [];
+  // The install lands, then exits non-zero, as pnpm 11 does over build scripts it ignored.
+  const install = () => {
+    const files = project({}, true);
+    mkdirSync(join(root, 'node_modules'), { recursive: true });
+    renameSync(join(files, 'node_modules/deictic'), join(root, 'node_modules/deictic'));
+    return false;
+  };
+  await setUp(root, { log: (line) => said.push(line), run: install });
+  expect(said.join('\n')).not.toContain('failed');
+  expect(readFileSync(join(root, 'vite.config.ts'), 'utf8')).toContain('prosebook()');
 });

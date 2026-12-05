@@ -307,6 +307,31 @@ function lineIndex(code: string) {
   return { position, ignored, allowed };
 }
 
+/** A script whose JSX is read by its contents, as Create React App and others write components in `.js` files. */
+const JS = /\.[cm]?js$/;
+
+/** The parser's options for a file: a `.js` one read as JSX, which plain JavaScript parses as too. */
+export const langOf = (file: string) => (JS.test(file) ? { lang: 'jsx' as const } : undefined);
+
+interface Parsed {
+  program: ReturnType<typeof parseSync>['program'];
+  /** The first error the parser met: what's past it isn't read. */
+  error?: string;
+  /** Whether it's a component: a `.jsx` or `.tsx` file, or a `.js` one holding JSX. */
+  jsx: boolean;
+}
+let lastParsed: { file: string; code: string; parsed: Parsed } | undefined;
+
+/** A source file parsed, once for the checks that read it in turn: the last one is kept. */
+export function programOf(file: string, code: string): Parsed {
+  if (lastParsed?.file === file && lastParsed.code === code) return lastParsed.parsed;
+  const { program, errors } = parseSync(file, code, langOf(file));
+  const jsx = /\.[jt]sx$/.test(file) || (JS.test(file) && /<\/[\w.]*>|\/>/.test(code));
+  const parsed: Parsed = { program, jsx, ...(errors[0] === undefined ? {} : { error: errors[0].message }) };
+  lastParsed = { file, code, parsed };
+  return parsed;
+}
+
 /** `prosebook-allow <rule>: <why>`, in any comment: its reason runs to the comment's end or the next allow. */
 export const ALLOW_COMMENT = /prosebook-allow\s+([\w@./*-]+)\s*:\s*(.*?)\s*(?=\*\/|-->|prosebook-allow|$)/g;
 
@@ -320,8 +345,7 @@ export function hardcodedText(file: string, code: string, options: Pick<ScanOpti
   const { attributes, calls = [], properties = [], scriptProperties = [], skipCalls = [], developerText } = options;
   if (NOT_APP.test(file)) return [];
   // A label map sits in a component; elsewhere, a `title` or `description` is as often a model's or an API's.
-  const component = /\.[jt]sx$/.test(file);
-  const { program } = parseSync(file, code);
+  const { program, jsx: component } = programOf(file, code);
   const found: Hardcoded[] = [];
   const { position, ignored, allowed } = lineIndex(code);
   const reported = new Set<number>();
@@ -665,8 +689,7 @@ function resolved(kind: keyof FormatTable, locale: string, options: object): str
  */
 export function formattedInCode(file: string, code: string, formats: Formats = {}, locale = 'en'): Formatted[] {
   if (NOT_APP.test(file)) return [];
-  const component = /\.[jt]sx$/.test(file);
-  const { program } = parseSync(file, code);
+  const { program, jsx: component } = programOf(file, code);
   const { position, ignored } = lineIndex(code);
   const found: Formatted[] = [];
   const say = (node: Node, kind: string, value: string, options: Node | Record<string, unknown> | undefined) => {
@@ -879,23 +902,31 @@ export interface ScanResult {
   formatted: Formatted[];
   refs: KeyRefs;
   files: number;
+  /** Files the parser stopped in, with its error: their text past it isn't read. */
+  unparsed: { file: string; error: string }[];
 }
 
 export function scan(options: ScanOptions, root: string, skip: string[] = [], formats?: Formats, locale?: string): ScanResult {
   const refs: KeyRefs = { exact: new Set(), prefixes: new Set() };
   const hardcoded: Hardcoded[] = [];
   const formatted: Formatted[] = [];
+  const unparsed: ScanResult['unparsed'] = [];
   const files = sourceFiles(options.dirs, options.extensions, skip);
   for (const path of files) {
     const code = readFileSync(path, 'utf8');
     keyRefs(code, refs);
     if (SFC.test(path)) continue;
     const file = relative(root, path).replaceAll('\\', '/');
-    // JSX in .tsx and .jsx; calls and properties in any script.
-    if (!isUnder(file, options.ignore['hardcoded-text'])) hardcoded.push(...hardcodedText(file, code, options));
-    if (!isUnder(file, options.ignore['formatted-in-code'])) formatted.push(...formattedInCode(file, code, formats, locale));
+    const text = !isUnder(file, options.ignore['hardcoded-text']);
+    const formatting = !isUnder(file, options.ignore['formatted-in-code']);
+    if (NOT_APP.test(file) || !(text || formatting)) continue;
+    const { error } = programOf(file, code);
+    if (error !== undefined) unparsed.push({ file, error });
+    // JSX in .tsx, .jsx and a .js holding it; calls and properties in any script.
+    if (text) hardcoded.push(...hardcodedText(file, code, options));
+    if (formatting) formatted.push(...formattedInCode(file, code, formats, locale));
   }
-  return { hardcoded, formatted, refs, files: files.length };
+  return { hardcoded, formatted, refs, files: files.length, unparsed };
 }
 
 /** A copy's methods that take a key first. */
@@ -1121,7 +1152,7 @@ function exits(statement: Node): boolean {
 }
 
 function readsIn(file: string, code: string, as: string, pieces: Piece[], markup?: (texts: Set<string>, report: Report) => void): Reads {
-  const programs = pieces.map((piece) => ({ ...piece, program: parseSync(as, piece.code).program as unknown as Node }));
+  const programs = pieces.map((piece) => ({ ...piece, program: parseSync(as, piece.code, langOf(as)).program as unknown as Node }));
   const { position, ignored } = lineIndex(code);
   const unseen: UnseenRead[] = [];
   const aliases = new Set<string>();

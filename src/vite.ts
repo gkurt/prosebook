@@ -102,7 +102,8 @@ export interface ProsebookPluginOptions {
   inspect?: Inspect;
 }
 
-const PLACEHOLDER = /__PROSEBOOK_LOCALE_(\d+)__/g;
+// A whole name: unminified, Rollup names a binding after it, `__PROSEBOOK_LOCALE_1__$1`.
+const PLACEHOLDER = /(?<![\w$])__PROSEBOOK_LOCALE_(\d+)__(?![\w$])/g;
 const SCRIPT = /\.(?:[cm]?[jt]sx?|vue|svelte|astro)$/;
 const DEV_ID = '\0prosebook/dev';
 const AREA_ID = '\0prosebook/area/';

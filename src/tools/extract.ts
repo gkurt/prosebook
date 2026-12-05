@@ -17,7 +17,7 @@ import { CatalogError, KEY_PATTERN, loadCatalog, SCHEMA_LINE } from './catalog.t
 import type { ResolvedConfig } from './config.ts';
 import { parseMessage, TYPE, type MessageFormatElement } from './icu.ts';
 import { singularOf } from './lint.ts';
-import { isNonProse, jsxText, looksLikeCode, shownLiterals } from './scan.ts';
+import { isNonProse, jsxText, langOf, looksLikeCode, shownLiterals } from './scan.ts';
 import { writeMessage } from './syntax.ts';
 import { syntaxKind, typescriptOracle, type Span, type ValueInfo, type ValueKind } from './types.ts';
 
@@ -424,7 +424,7 @@ function planFile(path: string, ctx: Context): FilePlan {
   const code = readFileSync(path, 'utf8');
   const file = relative(ctx.config.root, path).replaceAll('\\', '/');
   const plan: FilePlan = { path, file, code, edits: [], extractions: [], warnings: [] };
-  const { program } = parseSync(file, code);
+  const { program } = parseSync(file, code, langOf(file));
   const topLevel = bindingsIn(program, false);
   const lines = code.split('\n');
   const lineStarts: number[] = [];
@@ -924,7 +924,7 @@ function componentElements(file: string, code: string): { start: number; name: S
       }
     }
   };
-  walk(parseSync(file, code).program);
+  walk(parseSync(file, code, langOf(file)).program);
   return found;
 }
 
@@ -949,7 +949,7 @@ function jsxExpressions(file: string, code: string): Span[] {
       }
     }
   };
-  walk(parseSync(file, code).program);
+  walk(parseSync(file, code, langOf(file)).program);
   return spans;
 }
 

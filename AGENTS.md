@@ -283,7 +283,9 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   `duplicates.ts`'s, and each finding carries its group (`Report.group`), which the CLI's text says once. `named-format` compares
   what each formatter resolves to in the locale with each named format's, so it finds only true twins. No-break spaces are
   written as escapes (`NBSP`, `NARROW_NBSP`), never as the characters, which no editor shows.
-  `scan.ts`: hardcoded text, key references, `formattedInCode`, and `unseenReads`. `formattedInCode`
+  `scan.ts`: hardcoded text, key references, `formattedInCode`, and `unseenReads`. Each file is parsed once for them
+  (`programOf`), a `.js` one as JSX (`langOf`, which every parse of source shares) and taken as a component where it holds
+  JSX; `scan` names the files the parser stopped in (`unparsed`). `formattedInCode`
   finds `toLocale*String` calls, `Intl` formatters, a `.format(n, 'day')` picking a relative time's unit
   (`RELATIVE_UNIT`), a component's items joined as text (`isSeparator`: `', '`, `' · '`, a mark with space around it; the
   receiver of a `.filter(Boolean)` is what `copy.list` takes, `listedNode`), its numbers rounded as text or given a unit (`shownNumber`: `toFixed`,
@@ -549,7 +551,9 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
 - `src/tools/setup.ts`: what `prosebook init` does past the config and catalog (`cli.ts`'s `init`): deictic installed with
   the project's package manager where the project can't import it (`--no-install` says the command), and the integration
   added to the bundler's config (`bundlerOf`, from the dependencies) through deictic's own editor, `deictic/setup`'s
-  `addToConfig`, imported from the project, last in the list, as deictic goes first; Next's and Metro's configs wrapped.
+  `addToConfig`, imported from the project by path (`packageDir`, `exported`): Node keeps the failed lookup from before the
+  install for the process, so `require.resolve` misses it. An install counts by what landed, not its exit code (pnpm 11
+  fails over ignored build scripts). Last in the list, as deictic goes first; Next's and Metro's configs wrapped.
   Bun, a config it can't read, or a deictic without that editor get the snippet. `test/setup.test.ts` runs it in folders
   outside the repo, so nothing above them is found.
 - `src/tools/find.ts`: `prosebook find`, entries by the words they say in any arm (lint's `readings`)

@@ -51,6 +51,37 @@ test('a build ships only the messages the code names', async () => {
   expect(js).not.toContain('Unbenutzte Nachricht');
 });
 
+test("a lazy locale's placeholder is filled where it's read, not in a binding Rollup names after it", async () => {
+  const config = await generated(
+    {
+      'copy/catalog/app.yaml': 'app.used: Used message\n',
+      'copy/locales/de/app.yaml': 'app.used: Benutzte Nachricht\n',
+      'index.html': '<script type="module" src="/src/main.ts"></script>',
+      'src/main.ts': [
+        "import { createCopy } from 'prosebook';",
+        "import { catalog } from './copy/index.ts';",
+        "document.body.textContent = createCopy(catalog).t('app.used');",
+      ].join('\n'),
+    },
+    { require: [] },
+  );
+  const [plugin] = prosebook({ config: { require: [] } }) as [Plugin];
+  await build({
+    root: config.root,
+    logLevel: 'silent',
+    configFile: false,
+    plugins: [plugin],
+    resolve: { alias: [{ find: /^prosebook$/, replacement: join(import.meta.dir, '..', 'src', 'index.ts') }] },
+    build: { outDir: join(config.root, 'dist'), minify: false },
+  });
+  // Rollup's SSR output, unminified, where Rolldown names it `de_default`.
+  const chunk = 'const __PROSEBOOK_LOCALE_0__$1 = __PROSEBOOK_LOCALE_0__;\nexport { __PROSEBOOK_LOCALE_0__$1 as default };\n';
+  const { code } = (plugin.renderChunk as (code: string) => { code: string })(chunk);
+  expect(code).toStartWith('const __PROSEBOOK_LOCALE_0__$1 = (() => {');
+  expect(code).toContain('Benutzte Nachricht');
+  expect(code).toContain('export { __PROSEBOOK_LOCALE_0__$1 as default };');
+});
+
 test('a build leaves the pseudo-locale out, which the generated files keep', async () => {
   const config = await generated(
     {

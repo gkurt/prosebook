@@ -215,7 +215,7 @@ describe('catalog: false', () => {
     expect(run.stderr).toContain('prosebook approve <file>:<line>');
     expect(cli(config.root, 'generate').stderr).toContain('generate reads the catalog, and catalog is false');
     expect(cli(config.root, 'lint', '--fix').code).toBe(1);
-    expect(cli(config.root, 'scan').stdout).toContain('2 string(s), which prosebook lint holds');
+    expect(cli(config.root, 'scan').stdout).toContain('2 strings, which prosebook lint holds');
     expect(cli(config.root, 'check').code).toBe(1);
   });
 

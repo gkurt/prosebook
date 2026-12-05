@@ -155,6 +155,29 @@ describe('a project with no config and no catalog', () => {
     expect(cli(root, 'status').stderr).toContain('no catalog folder here');
   });
 
+  test('reads JSX in .js files, and says which files it could not parse', () => {
+    const { root } = fixture({
+      'src/App.js': 'export const App = () => <button>Sign in to your account</button>;\n',
+      'src/Broken.js': 'export const B = () => <p>Unclosed;\n',
+    });
+    rmSync(join(root, 'copy'), { recursive: true });
+    const run = cli(root, 'scan');
+    expect(run.stdout).toContain('src/App.js:1:34 "Sign in to your account"');
+    expect(run.stderr).toContain("src/Broken.js: couldn't parse it (");
+    expect(cli(root, 'lint').stderr).toContain("src/Broken.js: couldn't parse it (");
+  });
+
+  test('is scanned for formatting done in code too, which --strict fails and SARIF lists', () => {
+    const { root } = fixture({ 'src/Total.tsx': 'export const Total = ({ n }) => <p>Total: {n.toLocaleString()}</p>;\n' });
+    rmSync(join(root, 'copy'), { recursive: true });
+    const run = cli(root, 'scan');
+    expect(run.code).toBe(0);
+    expect(run.stderr).toContain('src/Total.tsx:1:44 formatted in code: n.toLocaleString()');
+    expect(run.stdout).toContain('1 string, which prosebook lint holds to the writing rules; 1 formatted in code');
+    expect(cli(root, 'scan', '--strict').code).toBe(1);
+    expect(cli(root, 'scan', '--format', 'sarif').stdout).toContain('"ruleId": "formatted-in-code"');
+  });
+
   test('is read by its config once it has one', () => {
     const { root } = fixture({ ...files, 'prosebook.config.json': '{}' });
     rmSync(join(root, 'copy'), { recursive: true });
