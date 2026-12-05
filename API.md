@@ -733,13 +733,15 @@ under `strict`:
 | `voice/pointing`         | `it`, `its`, `they`, `their`, `them`, and `there` for a place: `The agent has no files there`    |
 | `voice/of-its-own`       | `of its own`, `of their own`, `of {name}'s own`: `a folder of its own` is `a separate folder`    |
 | `voice/semicolons`       | Two facts joined with a semicolon, which make two sentences                                      |
-| `voice/colon-clause`     | A lowercase clause after a colon in a `description` or a `state`, an error's cause excepted      |
+| `voice/colon-clause`     | A lowercase clause after a colon in a `description`, a `state` or the docs, a cause excepted     |
 | `voice/figurative-verbs` | `comes`, `says` and `asks for`: a schedule `runs`, a setting `sets`, a tool `requests`           |
 | `voice/fronted-modifier` | A sentence opening with a modifier and a comma: `Enabled, a session…`, `Opened from the Finder,` |
 | `voice/tagline`          | A noun and a participle after a comma: `Slop, named`, `Every word in your app, written well.`    |
 
 `There is` and `is there` point at no place, and pass. `Region: {region}`, a short list after a colon, and `Build failed: npm
-run build exited with code 1.` on the `error` surface pass `voice/colon-clause`. Read and write are left to `voice/own-words`,
+run build exited with code 1.` on the `error` surface pass `voice/colon-clause`, and so does a colon after an announcement,
+`two bundlers: Vite for apps, and Bun for servers`, or, in the docs, after a label of three words or fewer, `Default: the
+root`. Read and write are left to `voice/own-words`,
 since a tool named `Read` or a `Cache read` is the product's own word.
 
 `voice/fronted-modifier` finds the modifier whether the modifier describes the subject after the comma or a thing the
@@ -1748,8 +1750,10 @@ error docs/setup.md:14:3 "It syncs every five minutes.": [voice/familiar-context
 - A heading, and a table's column heading, is a name on a heading, so `sentence-case` reads it; the rest takes no kind.
   `lint.docs` sets severities for the docs over `lint.rules`. Off there unless set: `word-budget`,
   `voice/placeholder-values`, since a code span in a doc is fixed text, never a value that varies, `formatted-by-hand`,
-  whose fix is a placeholder, and `voice/pointing`,
-  `voice/of-its-own`, `voice/semicolons` and `voice/figurative-verbs`, since a guide's paragraphs run longer than a line of an app:
+  whose fix is a placeholder, `path`, since a doc writes a flow, `Crowdin -> Git`, and alternatives, `RSS / Atom`, far more
+  often than a menu's path, and `voice/pointing`,
+  `voice/of-its-own`, `voice/semicolons` and `voice/figurative-verbs`, since a guide's paragraphs run longer than a line of an app.
+  `voice/colon-clause` warns there, as a guide joins a claim and its reason with a colon more often than an app does:
 
   ```ts
   lint: { docs: { 'word-budget': 'warn', contractions: 'off' } },
@@ -1760,7 +1764,12 @@ error docs/setup.md:14:3 "It syncs every five minutes.": [voice/familiar-context
   quote's every line included. In MDX, which takes no HTML comment, it's `{/* prosebook-ignore */}`, and a heading's id
   comment, `{/* #details */}`, is no words.
 - `prosebook approve --docs docs/setup.md:14` approves the words as written, until they change. The lock keeps the docs'
-  approvals and verdicts under `docs`, apart from the copy's. `--fix` is refused with `--docs`: edit the docs.
+  approvals and verdicts under `docs`, apart from the copy's.
+- `prosebook lint --docs --fix` writes the safe fixes into the Markdown: `does not` to `doesn't`, `...` to `…`. A fix is
+  placed by its words, never in a code span, a link's target or a tag, with as many of the words around it as it takes to
+  stand once in its block; one it can't place so, as `is **not**` across emphasis, is left and counted for you to make.
+  `--unsafe` is refused there, since a judge's rewrite of a paragraph is yours to write.
+- `no-em-dash` passes a list item opening with its term, ``- `root` - the folder``, as Markdown writes a list of terms.
 
 ### SARIF
 

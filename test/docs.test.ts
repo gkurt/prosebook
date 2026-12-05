@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { docFiles, docMessageOf, docsOf, proseIn, proseOf, readLock, resolveConfig, type ProsebookConfig } from 'prosebook/tools';
@@ -215,8 +215,62 @@ describe('the docs, linted with --docs', () => {
     expect(cli(config.root, 'lint', 'README.md').stderr).toContain(
       'README.md holds no entry the lint reads: it holds docs, which lint reads with --docs',
     );
-    expect(cli(config.root, 'lint', '--docs', '--fix').code).toBe(1);
     expect(cli(config.root, 'status', '--docs').stderr).toContain('--docs works with lint, judge, approve');
+  });
+
+  test('--fix writes the fixes into the Markdown by their words, past code, and leaves one across emphasis', () => {
+    const readme = [
+      '# Readme',
+      '',
+      'It does not run `does not` code. Wait... the [does not](https://example.com/does-not) link.',
+      '',
+      'A word is **not** shown.',
+      '',
+      '**DO NOT** edit it.',
+      '',
+      '- `root` - the folder the config sits in.',
+      '',
+    ].join('\n');
+    const rules = { 'voice/*': 'off', contractions: 'error', ellipsis: 'error', 'no-em-dash': 'error' };
+    const config = fixture({
+      'prosebook.config.ts': `export default { catalog: false, docs: ['README.md'], lint: { rules: ${JSON.stringify(rules)} } };
+`,
+      'README.md': readme,
+    });
+    const run = cli(config.root, 'lint', '--docs', '--fix');
+    expect(run.stdout).toContain('fixed 4 finding(s) in 1 file');
+    expect(run.stderr).toContain("1 fix(es) couldn't be placed in the Markdown");
+    expect(readFileSync(join(config.root, 'README.md'), 'utf8')).toBe(
+      readme
+        .replace('It does not run', "It doesn't run")
+        .replace('Wait...', 'Wait…')
+        .replace('[does not]', "[doesn't]")
+        .replace('DO NOT', "DON'T"),
+    );
+    // A term and what it means is how a doc's list is written, not a dash standing in for a comma.
+    expect(run.stderr).not.toContain('no-em-dash');
+    expect(cli(config.root, 'lint', '--docs', '--fix', '--unsafe').code).toBe(1);
+  });
+
+  test('colon-clause reads the docs, past a colon after a label or an announcement', () => {
+    const readme = [
+      '# Readme',
+      '',
+      'The setting changes one thing: every session gets a folder of its own.',
+      '',
+      'Default: the same as the root.',
+      '',
+      'It works with two bundlers: Vite for apps, and Bun for servers.',
+      '',
+    ].join('\n');
+    const config = fixture({
+      'prosebook.config.ts': 'export default { catalog: false, docs: ["README.md"] };\n',
+      'README.md': readme,
+    });
+    const run = cli(config.root, 'lint', '--docs');
+    const found = run.stderr.split('\n').filter((l) => l.includes('voice/colon-clause'));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('README.md:3:');
   });
 
   test('--docs with no docs to read says how to name them', () => {

@@ -615,11 +615,15 @@ const DOCS_OFF: Record<string, Severity> = {
   'word-budget': 'off',
   // A doc takes no placeholder, which is what it asks for.
   'formatted-by-hand': 'off',
+  // Docs write a flow, `Crowdin -> Git`, and alternatives, `RSS / Atom / JSON`, far more often than a menu's path.
+  path: 'off',
   'voice/placeholder-values': 'off',
   'voice/pointing': 'off',
   'voice/of-its-own': 'off',
   'voice/semicolons': 'off',
   'voice/figurative-verbs': 'off',
+  // A guide joins a claim and its reason with a colon far more than an app's line does: said, never failing a build.
+  'voice/colon-clause': 'warn',
 };
 
 /** What only a catalog's messages read, which a config with `catalog: false` is refused for naming. */

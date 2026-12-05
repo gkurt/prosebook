@@ -61,7 +61,7 @@ interface RuleBase {
    * `locale` says otherwise, since most writing rules are written for one language: `all` reads
    * every locale, and a list those languages and their regions (`de` covers `de-CH`).
    */
-  on?: { kind?: string[]; surface?: string[]; area?: string[]; locale?: 'all' | string[] };
+  on?: { kind?: string[]; surface?: string[]; area?: string[]; locale?: 'all' | string[]; docs?: boolean };
   /** Said in the writing guide too, before the writing, for a rule worth knowing before the lint finds it. */
   guide?: boolean;
   /**
@@ -230,6 +230,9 @@ function renderAs(elements: MessageFormatElement[], arm: string | null): string 
   }
   return out;
 }
+
+/** A term then what it means, `{code} - the folder`, with no other dash after it. */
+const DEFINITION = new RegExp(String.raw`^${HOLE}\s[–-]\s(?!.*(?:—|\s[–-]\s))`, 'u');
 
 /** The message as prose: placeholders and verbatim tags read as `HOLE`, and `’` as `'` in `variants`. */
 export interface Readings {
@@ -665,9 +668,13 @@ export const CORE_RULES = {
       })),
   },
   'no-em-dash': {
-    description: 'No em-dashes, and no spaced hyphen or en dash standing in for one. A range takes an en dash.',
-    check: ({ text }) => {
+    description:
+      'No em-dashes, and no spaced hyphen or en dash standing in for one. A range takes an en dash. A list item in the docs may open with its term, `` `root` - the folder ``.',
+    check: ({ message, text }) => {
+      // A doc's list of terms, as Markdown writes one: `` `root` - the config's folder ``, a code span and what it means.
+      const definition = message.places?.[0]?.via === 'doc' && message.places[0].where === 'item';
       for (const v of text.variants) {
+        if (definition && DEFINITION.test(v)) continue;
         const range = RANGE.exec(v);
         if (range !== null) {
           if (range[0].trim() === '–') continue;
@@ -707,7 +714,9 @@ export const CORE_RULES = {
       CONTRACTIONS.flatMap(([pattern, short]) => {
         const found = text.variants.map((v) => pattern.exec(v)).find((f) => f !== null);
         if (found === undefined || found === null) return [];
-        const fix = short === "n't" ? `${found[1]}n't` : short;
+        const contracted = short === "n't" ? `${found[1]}n't` : short;
+        // Shouted stays shouted: `DO NOT` is `DON'T`.
+        const fix = found[0] === found[0].toUpperCase() ? contracted.toUpperCase() : contracted;
         return [{ message: `"${found[0]}" is written as a contraction (${short})`, match: found[0], fix }];
       }),
   },
@@ -1271,10 +1280,12 @@ const readsLocale = (locales: 'all' | string[] | undefined, locale: string, sour
 
 /** Whether a rule reads an entry in a locale, by its `on`. */
 export function applies(rule: RuleBase, message: Message, locale: string, sourceLocale: string): boolean {
-  const { kind, surface, area, locale: locales } = rule.on ?? {};
+  const { kind, surface, area, locale: locales, docs } = rule.on ?? {};
+  // A doc's paragraphs and items name no kind: `docs` reads them as a kind's.
+  const docProse = docs === true && message.kind === undefined && message.places?.[0]?.via === 'doc';
   return (
     readsLocale(locales, locale, sourceLocale) &&
-    (kind === undefined || (message.kind !== undefined && kind.includes(message.kind))) &&
+    (kind === undefined || docProse || (message.kind !== undefined && kind.includes(message.kind))) &&
     (surface === undefined || (message.surface !== undefined && surface.includes(message.surface))) &&
     (area === undefined || area.includes(message.area))
   );

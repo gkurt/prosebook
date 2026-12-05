@@ -5,11 +5,12 @@
  * code spans and bare URLs are placeholders (`docMessageOf`), and links, emphasis and tags leave their
  * words. Not a full CommonMark reader: enough of its blocks to find where each piece of prose starts.
  */
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, matchesGlob, relative } from 'node:path';
 
 import type { Message } from './catalog.ts';
 import type { ResolvedConfig } from './config.ts';
+import { applyEdits, lint, type Edit } from './lint.ts';
 import { ALLOW_COMMENT, decodeEntities, isUnder, looksLikeCode, sourceFiles, type Hardcoded } from './scan.ts';
 import { scannedMessages, wordsOfDoc } from './scanned.ts';
 
@@ -59,6 +60,125 @@ export function docFiles(config: Pick<ResolvedConfig, 'root' | 'docs'>): string[
 export function docsOf(config: ResolvedConfig): Message[] {
   const places = docFiles(config).flatMap((file) => proseIn(file, readFileSync(join(config.root, file), 'utf8')));
   return scannedMessages(config, places);
+}
+
+/** What `fixDocs` wrote, and the fixes it couldn't place in the Markdown, each left for a person. */
+export interface DocsFixed {
+  fixed: number;
+  skipped: number;
+  files: string[];
+}
+
+/**
+ * The mechanical fixes of the docs' findings, written into their Markdown. A doc's text is its prose, not its
+ * Markdown, so a fix is placed by its words: the prose it replaces is found in the block, past code spans, link
+ * targets, tags and escapes, where it stands once, with as much of the words around it as it takes to be one. A fix
+ * that can't be placed so, as one across emphasis or an entity, is skipped, never guessed at.
+ */
+export function fixDocs(config: ResolvedConfig, messages: readonly Message[]): DocsFixed {
+  const sources = new Map<string, string>();
+  const changed = new Set<string>();
+  let fixed = 0;
+  let skipped = 0;
+  for (const message of messages) {
+    const findings = lint([message], config, []).filter((f) => f.fix !== undefined && f.unsafe !== true);
+    // Each edit apart: a fix of every `does not` in a text is one edit per place, with code between them.
+    for (const edit of findings.flatMap((f) => f.fix!)) {
+      const pair = proseEdit(message.text, edit);
+      for (const place of message.places ?? []) {
+        if (place.via !== 'doc') continue;
+        const source = sources.get(place.file) ?? readFileSync(join(config.root, place.file), 'utf8');
+        const next = pair === undefined ? undefined : placed(source, place, pair);
+        if (next === undefined) {
+          skipped++;
+          continue;
+        }
+        sources.set(place.file, next);
+        changed.add(place.file);
+        fixed++;
+      }
+    }
+  }
+  for (const file of changed) writeFileSync(join(config.root, file), sources.get(file)!);
+  return { fixed, skipped, files: [...changed].sort() };
+}
+
+/** A fix as prose: the text it changes, with words around it to widen by, or nothing where it changes a placeholder. */
+interface ProseEdit {
+  before: string;
+  after: string;
+  left: string;
+  right: string;
+}
+
+function proseEdit(text: string, edit: Edit): ProseEdit | undefined {
+  const fixed = applyEdits(text, [edit]);
+  let start = 0;
+  while (start < text.length && text[start] === fixed[start]) start++;
+  let end = 0;
+  while (end < text.length - start && end < fixed.length - start && text.at(-1 - end) === fixed.at(-1 - end)) end++;
+  // Whole words, so the words around it widen a word at a time: `does not` to `doesn't`, not ` no` to `n'`.
+  while (start > 0 && WORD.test(text[start - 1]!)) start--;
+  while (end > 0 && WORD.test(text.at(-end)!)) end--;
+  const before = text.slice(start, text.length - end);
+  const after = fixed.slice(start, fixed.length - end);
+  if (holdsSyntax(before) || holdsSyntax(after)) return undefined;
+  // The words around it, up to a placeholder on either side.
+  const left = text.slice(0, start).replace(/^[\s\S]*[{}]/, '');
+  const right = text.slice(text.length - end).replace(/[{}][\s\S]*$/, '');
+  return { before: unescaped(before), after: unescaped(after), left: unescaped(left), right: unescaped(right) };
+}
+
+const WORD = /[\p{L}\p{N}'’]/u;
+
+/**
+ * ICU syntax a fix can't be placed through: a placeholder's brace, or a quote cut in half. An apostrophe quotes only
+ * before syntax, so `doesn't` holds none.
+ */
+const holdsSyntax = (icu: string) => {
+  const plain = icu.replace(/''/g, '').replace(/'[{}<#|][^']*'/g, '');
+  return /[{}]/.test(plain) || /'[{}<#|]/.test(plain);
+};
+const unescaped = (icu: string) => icu.replace(/'([{}<#|][^']*)'/g, '$1').replace(/''/g, "'");
+
+/** What isn't prose in a block, which a fix is never placed in: code spans, link targets, tags, escapes, comments. */
+const NOT_PROSE =
+  /(`+)[\s\S]+?\1(?!`)|\]\((?:[^()\s]|\([^)]*\))*(?:\s+"[^"]*")?\)|<[^>\n]+>|\\[!-/:-@[-`{-~]|&\w+;|&#\w+;|\{\/\*[\s\S]*?\*\/\}/g;
+
+/** The source with the fix made in the place's block, or nothing where its words aren't there once. */
+function placed(source: string, place: Hardcoded, edit: ProseEdit): string | undefined {
+  const lines = source.split(/(?<=\r\n|\n|\r)/);
+  let from = 0;
+  for (let i = 0; i < place.line - 1; i++) from += lines[i]?.length ?? 0;
+  // The block runs to a blank line or a fence.
+  let to = from;
+  for (let i = place.line - 1; i < lines.length; i++) {
+    if (i > place.line - 1 && (blank(lines[i]!) || FENCE.test(lines[i]!))) break;
+    to += lines[i]!.length;
+  }
+  const block = source.slice(from, to);
+  const masked = block.replace(NOT_PROSE, (m) => '\u0000'.repeat(m.length));
+  const pattern = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+  for (const width of [0, 1, 2, 4]) {
+    const left =
+      width === 0
+        ? ''
+        : edit.left
+            .split(/(?<=\s)/)
+            .slice(-width)
+            .join('');
+    const right = edit.right
+      .split(/(?=\s)/)
+      .slice(0, width)
+      .join('');
+    if (width > 0 && left === '' && right === '') break;
+    const found = [...masked.matchAll(new RegExp(`(${pattern(left)})(${pattern(edit.before)})${pattern(right)}`, 'gu'))];
+    if (found.length === 0) return undefined;
+    if (found.length > 1) continue;
+    const at = found[0]!.index + found[0]![1]!.length;
+    return source.slice(0, from + at) + edit.after + source.slice(from + at + found[0]![2]!.length);
+  }
+  return undefined;
 }
 
 /** A line of a block, where its text starts in the file. */

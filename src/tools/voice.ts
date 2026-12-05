@@ -84,19 +84,28 @@ function isList(after: string): boolean {
   return items.length > 1 && items.every((item) => (item.match(/\p{L}[\p{L}'’-]*/gu) ?? []).length <= 3);
 }
 
+/** Words before a colon that announce what follows as items: `two bundlers:`, `the following:`, `both:`. */
+const ANNOUNCES = /\b(?:two|three|four|five|several|multiple|both|these|the following)\b(?:\s+[\p{L}-]+){0,5}\s*$/iu;
+
 const colonClause: CheckRule = {
   description:
     'A colon before a lowercase clause joins two facts: write two sentences. A value after a label, `Region: {region}`, and an error with the cause after a colon stay.',
   recommended: 'warn',
-  on: { kind: ['description', 'state'] },
+  on: { kind: ['description', 'state'], docs: true },
   check: ({ message, text }) => {
     if (message.surface === 'error') return [];
+    // A doc's line opening with a label, as `Default: the same as build.target` and `Note: …` are written, is a label's value.
+    const doc = message.places?.[0]?.via === 'doc';
     for (const v of text.variants) {
       for (const m of v.matchAll(COLON)) {
         // To the sentence's end: a clause is three words or more, and not a list of short items.
         const after = /^[^.!?…]*/u.exec(v.slice(m.index + m[0].length))![0];
         const words = after.match(/\p{L}[\p{L}'’-]*/gu) ?? [];
         if (words.length < 3 || isList(after)) continue;
+        // From the sentence's start: a colon after `two bundlers` or `the following` opens its items.
+        const before = /[^.!?…]*$/u.exec(v.slice(0, m.index))![0];
+        if (ANNOUNCES.test(before)) continue;
+        if (doc && (before.match(/\p{L}[\p{L}'’-]*/gu) ?? []).length <= 3) continue;
         return [
           {
             message:

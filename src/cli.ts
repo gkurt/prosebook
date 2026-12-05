@@ -21,7 +21,7 @@ import {
   type Problem,
 } from './tools/catalog.ts';
 import { CONFIG_FILES, loadConfig, pathsFrom, type Paths, type ResolvedConfig } from './tools/config.ts';
-import { docFiles, docsOf, PathsError } from './tools/docs.ts';
+import { docFiles, docsOf, fixDocs, PathsError } from './tools/docs.ts';
 import { applyFixes, importTranslations } from './tools/entry.ts';
 import { exportOf, type ExchangeFormat } from './tools/exchange.ts';
 import { applyExtract, planExtract } from './tools/extract.ts';
@@ -525,15 +525,22 @@ function runLint(config: ResolvedConfig, report?: SarifReport, fix = false, unsa
     return 1;
   }
   if (config.inCode || docs) {
-    if (fix) {
-      err(
-        docs
-          ? 'prosebook: --fix writes to the catalog, and --docs reads the docs: edit the text in them'
-          : 'prosebook: --fix writes to the catalog, and catalog is false: edit the text in the code',
-      );
+    if (fix && !docs) {
+      err('prosebook: --fix writes to the catalog, and catalog is false: edit the text in the code');
       return 1;
     }
-    const messages = entriesOf(config, docs);
+    if (fix && unsafe) {
+      err("prosebook: --unsafe writes a judge's rewrites into the catalog: in the docs, write them yourself");
+      return 1;
+    }
+    let messages = entriesOf(config, docs);
+    if (fix) {
+      const { fixed, skipped, files } = fixDocs(config, scoped(config, messages, scope));
+      if (fixed > 0) out(`prosebook: fixed ${fixed} finding(s) in ${plural(files.length, 'file')}`);
+      if (skipped > 0)
+        err(`${skipped} fix(es) couldn't be placed in the Markdown by their words, as one across emphasis: make them by hand`);
+      messages = entriesOf(config, docs);
+    }
     const read = scoped(config, messages, scope);
     const findings = lintEntries(config, messages, docs, report, (f) => inScope(f.file, scope));
     const errors = findings.filter((f) => f.severity === 'error').length;

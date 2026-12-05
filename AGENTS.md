@@ -344,6 +344,10 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   wherever every entry is placed, in code or the docs. A reader of its own, not CommonMark's: enough of the blocks to find where each
   piece of prose starts (`blocks`, a list item's or a quote's lines read again as blocks), each piece's inline Markdown
   taken to its words by `proseOf`, code spans and URLs kept for `docMessageOf` (`scanned.ts`) to make placeholders.
+  `fixDocs` is `lint --docs --fix`: each edit of a safe fix, taken to whole words of the ICU text (`proseEdit`), found in its
+  block's Markdown with code spans, link targets, tags and escapes masked (`NOT_PROSE`), widened by the words around it
+  until it stands once (`placed`), else skipped and counted. A rule's `on.docs` reads a doc's untyped prose beside the kinds
+  it names (`voice/colon-clause`'s).
   A comment above a block asks of it (`prosebook-ignore`, `ALLOW_COMMENT`), in MDX `{/* … */}` (`MDX_COMMENT`);
   `severityOf` reads `lint.docs` for them. Raw HTML (`RAW_BLOCK`) runs to its closing tag and an MDX import or export
   while a bracket is open (`bracketsIn`), past blank lines; a container's fence (`CONTAINER`) gives its title as a heading. `pseudo.ts`: accents, doubled vowels and padding to the length a translation
