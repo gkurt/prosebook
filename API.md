@@ -1574,16 +1574,17 @@ prosebook scan
 
 Finds text a person reads that is still in the code: JSX text, readable attributes (`title`, `alt`, `placeholder`, `aria-label`),
 what expressions render (`{pending ? 'Saving…' : 'Save'}`, `{name ?? 'Guest'}`), the text given to `scan.calls` (`toast`, `alert`,
-`confirm`), the values of `scan.properties` in components, and of `scan.scriptProperties` (`message`) in any script. Also catalog
+`confirm`, `Alert.alert`; `window.alert` is `alert`), the values of `scan.properties` in components, and of `scan.scriptProperties` (`message`) in any script. Also catalog
 keys no code reads, [unseen reads](#pruning), and [tests saying the copy's words](#in-tests) where they could read it by key. Tests
-and stories are left out of the rest, and their helpers (`A.spec.helper.tsx`); mark a deliberate literal with `prosebook-ignore` on its line or the line above.
+and stories are left out of the rest, and their helpers (`A.spec.helper.tsx`, `button-test.jsx`), the folders that hold
+them and mocks (`__tests__`, `__mocks__`, `mocks`, `testing`, `fixtures`), tools' configs (`*.config.*`) and `eslint-rules`; mark a deliberate literal with `prosebook-ignore` on its line or the line above.
 `scan.dirs` names the folders read (`src` unset), or single files: `['src', 'desktop/app.config.ts']`.
 JSX is read in `.jsx` and `.tsx` files and in `.js` files that hold it, as Create React App writes components. A file that
 doesn't parse is named, with the parser's error, as its text past that isn't read.
 
 ```ts
 scan: {
-  calls: ['toast', 'alert', 'confirm', /.Error$/], // new TeamError('…'), super('…') in a class extending one
+  calls: ['toast', 'alert', 'confirm', 'Alert.alert', /.Error$/], // new TeamError('…'), super('…') in a class extending one
   skipCalls: ['generateText'], // a prompt for a model: no person reads it
   scriptProperties: ['message', 'problem'], // { problem: '…' } in server code too
 }
@@ -1600,14 +1601,17 @@ scan: {
 - A message for developers opens with a name in brackets, and isn't read: `[React] useDrawer must be used inside a Drawer.`
   Write them so, and `Error` can stand in `scan.calls` too. `scan.developerText` is how such a message starts, a regular
   expression (its source as a string in JSON), or `false` to read them all.
-- Nothing in a call `scan.skipCalls` names is read, its options and the templates in it included.
+- Nothing in a call `scan.skipCalls` names is read, its options and the templates in it included: unset, the logs
+  (`log`, `logger`, `console`, `Sentry`, `captureMessage`, `captureException`).
+- A call is named by its whole name or its first part one level down: `toast.error(…)` is `toast`'s, and
+  `toast.classList.replace(…)` isn't.
 
 JSX text is read as it renders: `&nbsp;` and `&ge;` as their characters, and a sentence with values in it as one string,
 `Restart from {clientName}.` found as `Restart from ${clientName}.`. Classes aren't text: `className=`, what `cn`, `clsx`,
 `cva`, `tv` and `twMerge` are given, and any string of utility classes (`block h-full cursor-[inherit]`).
 
 It also finds numbers, dates, lists and relative times formatted in code, which show the browser's locale rather than the
-copy's: `toLocaleString()`, `toLocaleDateString()`, `new Intl.NumberFormat(…)` and the other `Intl` formatters, a relative
+copy's: `toLocaleString()`, `toLocaleDateString()`, `toDateString()` (always English), `new Intl.NumberFormat(…)` and the other `Intl` formatters, a relative
 time's unit picked in code (`rtf.format(-days, 'day')`), and in components: items joined as text a person reads, `.join(', ')`
 or with any separator, `.join(' · ')` (naming the list format with that separator; not `','`, `'/'`, spaces alone or classes,
 which build ids, paths and lines), numbers rounded as text,
@@ -1710,11 +1714,14 @@ error docs/setup.md:14:3 "It syncs every five minutes.": [voice/familiar-context
 
 - The docs are read as [text in code](#without-a-catalog) is: each heading, paragraph, list item, table cell and quote is
   an entry of its own, keyed by its words, and a finding is said at every place they stand.
-- Front matter, code blocks, HTML blocks and MDX's imports aren't prose. In the prose, a code span or a bare URL is a
+- Front matter, code blocks, HTML blocks and MDX's imports and exports aren't prose: `<script>`, `<style>`, `<pre>` and
+  an MDX statement run to their end, past blank lines. A container's fences, `:::warning Title` and `:::`, aren't either:
+  its title is a heading, and its body is read as blocks. In the prose, a code span or a bare URL is a
   placeholder, `{code}` or `{link}`, so the rules read the words around it; links, emphasis and tags leave their words.
 - A heading, and a table's column heading, is a name on a heading, so `sentence-case` reads it; the rest takes no kind.
   `lint.docs` sets severities for the docs over `lint.rules`. Off there unless set: `word-budget`,
-  `voice/placeholder-values`, since a code span in a doc is fixed text, never a value that varies, and `voice/pointing`,
+  `voice/placeholder-values`, since a code span in a doc is fixed text, never a value that varies, `formatted-by-hand`,
+  whose fix is a placeholder, and `voice/pointing`,
   `voice/of-its-own`, `voice/semicolons` and `voice/figurative-verbs`, since a guide's paragraphs run longer than a line of an app:
 
   ```ts
@@ -1723,7 +1730,8 @@ error docs/setup.md:14:3 "It syncs every five minutes.": [voice/familiar-context
 
 - A comment above a block asks of the block: `<!-- prosebook-ignore -->` passes the block by, and
   `<!-- prosebook-allow voice/phrases: a guide explains in sentences -->` exempts the block, a list's every item or a
-  quote's every line included.
+  quote's every line included. In MDX, which takes no HTML comment, it's `{/* prosebook-ignore */}`, and a heading's id
+  comment, `{/* #details */}`, is no words.
 - `prosebook approve --docs docs/setup.md:14` approves the words as written, until they change. The lock keeps the docs'
   approvals and verdicts under `docs`, apart from the copy's. `--fix` is refused with `--docs`: edit the docs.
 

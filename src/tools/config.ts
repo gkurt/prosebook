@@ -606,6 +606,8 @@ function checkedFormatters(table: unknown, formats: Formats, at: string): Format
  */
 const DOCS_OFF: Record<string, Severity> = {
   'word-budget': 'off',
+  // A doc takes no placeholder, which is what it asks for.
+  'formatted-by-hand': 'off',
   'voice/placeholder-values': 'off',
   'voice/pointing': 'off',
   'voice/of-its-own': 'off',
@@ -726,8 +728,8 @@ export function resolveConfig(root: string, config: ProsebookConfig): ResolvedCo
       tests: (config.scan?.tests ?? ['e2e', 'tests', 'test', 'cypress', 'playwright']).map(at),
       extensions: config.scan?.extensions ?? ['.ts', '.tsx', '.js', '.jsx', '.mts', '.mjs', '.vue', '.svelte', '.astro'],
       attributes: config.scan?.attributes ?? READABLE_ATTRIBUTES,
-      calls: config.scan?.calls ?? ['toast', 'alert', 'confirm'],
-      skipCalls: config.scan?.skipCalls ?? [],
+      calls: config.scan?.calls ?? ['toast', 'alert', 'confirm', 'Alert.alert'],
+      skipCalls: config.scan?.skipCalls ?? ['log', 'logger', 'console', 'Sentry', 'captureMessage', 'captureException'],
       ...(developerText !== false && { developerText: typeof developerText === 'string' ? new RegExp(developerText) : developerText }),
       properties: config.scan?.properties ?? ['label', 'title', 'description', 'placeholder', 'header'],
       scriptProperties: config.scan?.scriptProperties ?? ['message'],

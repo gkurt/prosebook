@@ -370,6 +370,46 @@ test("a word's ending picked in code is no text: `{n > 1 ? 's' : ''}`", () => {
   expect(hardcodedText('B.tsx', code, { attributes: [] }).map((h) => h.text)).toEqual(["selected ${ok ? 'Yes' : ''}"]);
 });
 
+test('calls by their root one level down, window. and Alert.alert, logs passed by, and folders no person reads', () => {
+  const config = fixture({}, {});
+  const texts = (file: string, code: string) => hardcodedText(file, code, config.scan).map((h) => h.text);
+  const code = [
+    'export function show(toast: HTMLElement) {',
+    "  toast.classList.replace('Toast--loading', 'Toast--success');",
+    "  toast.error('Could not save the file');",
+    "  window.alert('Your changes were saved.');",
+    "  window.confirm('Leave without saving?');",
+    "  Alert.alert('Delete post');",
+    "  logger.error({ message: 'Could not reach the billing service' });",
+    "  log({ message: 'Cron job failed', type: 'cron' });",
+    '}',
+  ].join('\n');
+  expect(texts('src/show.ts', code)).toEqual([
+    'Could not save the file',
+    'Your changes were saved.',
+    'Leave without saving?',
+    'Delete post',
+  ]);
+  const button = 'export const B = () => <button>Click the button now</button>;';
+  for (const file of ['src/__tests__/button-test.jsx', 'src/B-test.jsx', 'src/testing/mocks/B.tsx', 'eslint.config.mjs'])
+    expect([file, texts(file, button)]).toEqual([file, []]);
+  expect(texts('src/B.tsx', button)).toEqual(['Click the button now']);
+});
+
+test('toDateString and toTimeString show English, and a call rounding a number is the value it shows, found once', () => {
+  const code = [
+    'export const A = ({ d, v, max }) => {',
+    '  const width = `${Math.round((v / max) * 100)}%`;',
+    '  return <p title={width}>{d.toDateString()} {d.toTimeString()}</p>;',
+    '};',
+  ].join('\n');
+  expect(formattedInCode('A.tsx', code).map((f) => `${f.line} ${f.code}: ${f.fix}`)).toEqual([
+    "2 Math.round((v / max) * 100): copy.number(Math.round((v / max) * 100), { style: 'unit', unit: 'percent' }), or name them under formats.number and pass the name",
+    "3 d.toDateString(): copy.date(d), in the copy's locale",
+    "3 d.toTimeString(): copy.date(d), in the copy's locale",
+  ]);
+});
+
 test('code-like tokens are not prose', () => {
   const code = ['form.json()', 'src/index.ts', 'snake_case', 'a::b', 'x=1', 'us-west-2', 'api.example.com\n*.example.org'];
   const classes = ['block h-full cursor-[inherit]', 'md:px-2 text-sm', 'w-1/2', 'hover:bg-red-500/50 !mt-0'];

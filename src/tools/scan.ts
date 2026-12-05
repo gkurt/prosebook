@@ -255,8 +255,21 @@ export function jsxText(value: string): string {
 /** Elements whose text is code, keys or markup, not prose: `<kbd>`, and components named for them, `<Kbd>`. */
 const NON_PROSE_ELEMENTS = new Set(['code', 'pre', 'kbd', 'samp', 'script', 'style', 'svg', 'path']);
 export const isNonProse = (name: string) => NON_PROSE_ELEMENTS.has(name.toLowerCase());
-/** Tests and stories, and their helpers (`A.spec.helper.tsx`), hold text a person never reads in the app. */
-const NOT_APP = /\.(?:test|spec|stories)(?:\.[\w-]+)*\.[cm]?[jt]sx?$/;
+/**
+ * Tests and stories, and their helpers (`A.spec.helper.tsx`, `button-test.jsx`), the folders that hold them and mocks
+ * (`__tests__`, `__mocks__`, `mocks`, `testing`, `fixtures`), tools' configs (`eslint.config.mjs`) and lint rules hold
+ * text a person never reads in the app.
+ */
+const NOT_APP = new RegExp(
+  [
+    /\.(?:test|spec|stories)(?:\.[\w-]+)*\.[cm]?[jt]sx?$/,
+    /-(?:test|spec)\.[cm]?[jt]sx?$/,
+    /(?:^|\/)(?:__tests__|__mocks__|mocks|testing|fixtures|eslint-rules)\//,
+    /(?:^|\/)[^/]+\.config\.[cm]?[jt]s$/,
+  ]
+    .map((r) => r.source)
+    .join('|'),
+);
 
 /**
  * The literals an expression can come to, which the screen shows where it is rendered: both arms of
@@ -282,10 +295,15 @@ export function shownLiterals(node: Node | undefined): Node[] {
   }
 }
 
+/** The global object's names: `window.alert` is `alert`. */
+const GLOBALS = new Set(['window', 'globalThis', 'self']);
+
 /** A call's name as written, `toast.error` or `alert`, and its first part, which `calls` names. */
 function calleeOf(node: Node): { name: string; root: string } | undefined {
   if (node.type === 'Identifier') return { name: node.name as string, root: node.name as string };
   if (node.type !== 'MemberExpression' || node.computed === true) return undefined;
+  const global = node.object as Node;
+  if (global.type === 'Identifier' && GLOBALS.has(global.name as string)) return calleeOf(node.property as Node);
   const object = calleeOf(node.object as Node);
   const property = node.property as Node;
   return object === undefined || property.type !== 'Identifier'
@@ -467,7 +485,9 @@ export function hardcodedText(file: string, code: string, options: Pick<ScanOpti
       const callee = (node.callee as Node).type === 'Super' ? base : calleeOf(node.callee as Node);
       if (callee !== undefined && (CLASS_CALLS.has(callee.root) || namedIn(skipCalls, callee.name) || namedIn(skipCalls, callee.root)))
         return;
-      if (callee !== undefined && (isNamed(callee.name) || isNamed(callee.root))) {
+      // By its root only one level down, `toast.error(…)`: `toast.classList.replace(…)` is the element's.
+      const shallow = callee !== undefined && callee.name.split('.').length <= 2;
+      if (callee !== undefined && (isNamed(callee.name) || (shallow && isNamed(callee.root)))) {
         for (const arg of node.arguments as Node[]) {
           if (arg.type !== 'ObjectExpression') {
             reportShown(arg, callee.name, 'call');
@@ -684,7 +704,14 @@ const literalOf = (options: Record<string, unknown>) =>
     .map(([k, v]) => `${k}: ${typeof v === 'string' ? `'${v}'` : String(v)}`)
     .join(', ')} }`;
 
-const TO_LOCALE: Record<string, 'date' | undefined> = { toLocaleString: undefined, toLocaleDateString: 'date', toLocaleTimeString: 'date' };
+/** The methods that show a value in a locale: the environment's, or always English, as `toDateString` does. */
+const TO_LOCALE: Record<string, 'date' | undefined> = {
+  toLocaleString: undefined,
+  toLocaleDateString: 'date',
+  toLocaleTimeString: 'date',
+  toDateString: 'date',
+  toTimeString: 'date',
+};
 /** The options only a date formats with, which tell `toLocaleString`'s value apart from a number. */
 const DATE_OPTIONS =
   /^(?:dateStyle|timeStyle|year|month|day|weekday|hour|minute|second|era|timeZone|timeZoneName|hour12|hourCycle|dayPeriod)$/;
@@ -725,9 +752,12 @@ export function formattedInCode(file: string, code: string, formats: Formats = {
   const { program, jsx: component } = programOf(file, code);
   const { position, ignored } = lineIndex(code);
   const found: Formatted[] = [];
+  const said = new Set<number>();
   const say = (node: Node, kind: string, value: string, options: Node | Record<string, unknown> | undefined) => {
     const at = position(node.start);
-    if (ignored(at.line)) return;
+    // Found once, as a template and as the call in it may both be.
+    if (ignored(at.line) || said.has(node.start)) return;
+    said.add(node.start);
     const text = code.slice(node.start, node.end).replace(/\s+/g, ' ');
     const shown = text.length > 80 ? `${text.slice(0, 77)}...` : text;
     if (kind === 'compare') {
@@ -827,7 +857,8 @@ export function formattedInCode(file: string, code: string, formats: Formats = {
     if (unit !== undefined) Object.assign(options, { style: 'unit', unit: UNITS[unit] });
     if (Object.keys(options).length === 0) return;
     rounded.add(node);
-    const target = method === undefined ? node : (callee!.object as Node);
+    // `n.toFixed(1)` shows `n`; `Math.round(n)` and any other call shows what it returns.
+    const target = method === 'toFixed' || method === 'toPrecision' ? (callee!.object as Node) : node;
     say(node, 'number', code.slice(target.start, target.end), options);
   };
   /** Each value in a run of text, with the text after it. */

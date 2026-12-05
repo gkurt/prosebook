@@ -167,8 +167,8 @@ const frontedModifier: CheckRule = {
   description:
     'A sentence opens with the subject or a whole clause, never a modifier and a comma: `When worktrees are enabled, a session works in a worktree`, not `Enabled, a session works in a worktree`, and `The app takes the folder it was opened from`, not `Opened from the Finder, the app takes the folder`.',
   recommended: 'warn',
-  check: ({ text }) => {
-    for (const v of text.variants) {
+  check: (context) => {
+    for (const v of context.text.variants) {
       for (const m of v.matchAll(FRONTED)) {
         // A clause of three words or more follows, to the sentence's end, past an `or` that runs the modifier on.
         let rest = /^[^.!?…]*/u.exec(v.slice(m.index + m[0].length))![0];
@@ -178,7 +178,7 @@ const frontedModifier: CheckRule = {
         const opening = m[1]!;
         return [
           {
-            message: `"${opening}," opens the sentence with a modifier: start with the subject or a whole clause, as "When worktrees are enabled, a session…" or "A session works in a worktree when…"`,
+            message: `"${asWritten(opening, context)}," opens the sentence with a modifier: start with the subject or a whole clause, as "When worktrees are enabled, a session…" or "A session works in a worktree when…"`,
             match: opening,
           },
         ];

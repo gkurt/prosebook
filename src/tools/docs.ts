@@ -87,6 +87,22 @@ const HTML_BLOCK =
   /^ {0,3}(?:<\/?(?:address|article|aside|blockquote|center|details|dialog|div|dl|fieldset|figure|footer|form|h[1-6]|header|hr|iframe|img|li|main|nav|ol|p|picture|pre|script|section|source|style|summary|table|tbody|td|tfoot|th|thead|tr|ul|video)(?:[\s>/]|$)|<\/?[A-Z]|<!|<\?|(?:<[^>]+>\s*)+$)/i;
 /** An MDX file's imports and exports, which are code. */
 const MDX_CODE = /^(?:import|export)\s/;
+// An MDX comment, `{/* … */}`, which MDX takes in place of HTML's.
+const MDX_COMMENT = /^ {0,3}\{\/\*/;
+/** HTML whose content is no Markdown, which runs to its closing tag (CommonMark's first kind of HTML block). */
+const RAW_BLOCK = /^ {0,3}<(script|pre|style|textarea)(?:[\s>]|$)/i;
+/** A container's fence, as VitePress and Docusaurus write them: `:::warning Title`, `::: tip`, `:::`. */
+const CONTAINER = /^ {0,3}:{3,}[ \t]*(?:[\w-]+)?[ \t]*(.*?)[ \t]*$/;
+
+/** Brackets opened less those closed on a line, past strings and comments: well enough for an import or export. */
+function bracketsIn(line: string): number {
+  let depth = 0;
+  for (const c of line.replace(/(["'`])(?:\\.|(?!\1).)*\1|\/\/.*$/g, '')) {
+    if ('{[('.includes(c)) depth++;
+    else if ('}])'.includes(c)) depth--;
+  }
+  return depth;
+}
 const REFERENCE = /^ {0,3}\[[^\]^][^\]]*\]:/;
 const SETEXT = /^ {0,3}(?:=+|-+)[ \t]*$/;
 const DELIMITER_ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
@@ -139,16 +155,43 @@ function blocks(lines: Line[], where: string, file: string, found: Hardcoded[]):
       asked = { ignore: false, allow: {} };
       continue;
     }
-    if (/^ {0,3}<!--/.test(text)) {
-      // A comment asks of the block below it: `prosebook-ignore` passes it by, `prosebook-allow` exempts it.
+    const mdx = file.endsWith('.mdx');
+    if (/^ {0,3}<!--/.test(text) || (mdx && MDX_COMMENT.test(text))) {
+      // A comment asks of the block below it: `prosebook-ignore` passes it by, `prosebook-allow` exempts it. MDX
+      // takes no HTML comment, so there it's `{/* … */}`.
+      const end = /^ {0,3}<!--/.test(text) ? '-->' : '*/}';
       let comment = text;
-      while (!comment.includes('-->') && i + 1 < lines.length) comment += `\n${lines[++i]!.text}`;
+      while (!comment.includes(end) && i + 1 < lines.length) comment += `\n${lines[++i]!.text}`;
       i++;
       if (/prosebook-ignore\b/.test(comment)) asked = { ...asked, ignore: true };
       for (const [, rule, why] of comment.matchAll(ALLOW_COMMENT)) asked = { ...asked, allow: { ...asked.allow, [rule!]: why!.trim() } };
       continue;
     }
-    if (indentOf(text) >= 4 || HTML_BLOCK.test(text) || (file.endsWith('.mdx') && MDX_CODE.test(text))) {
+    const raw = RAW_BLOCK.exec(text);
+    if (raw !== null) {
+      // `<script>`, `<style>`, `<pre>` and `<textarea>` run to their closing tag, blank lines and all.
+      const close = new RegExp(`</${raw[1]}>`, 'i');
+      while (i < lines.length && !close.test(lines[i]!.text)) i++;
+      i++;
+      asked = { ignore: false, allow: {} };
+      continue;
+    }
+    if (mdx && MDX_CODE.test(text)) {
+      // An import or export runs to its end: past blank lines while a bracket is open.
+      for (let depth = 0; i < lines.length && (depth > 0 || !blank(lines[i]!.text)); i++) depth += bracketsIn(lines[i]!.text);
+      asked = { ignore: false, allow: {} };
+      continue;
+    }
+    const container = CONTAINER.exec(text);
+    if (container !== null) {
+      // A container's fence, `:::warning Title` or `:::`: its title a heading, its body read as blocks.
+      const title = container[1]!.replace(/^\[(.*)\]$/, '$1');
+      if (!blank(title)) say({ ...first, column: first.column + text.indexOf(container[1]!) }, title, 'heading');
+      asked = { ignore: false, allow: {} };
+      i++;
+      continue;
+    }
+    if (indentOf(text) >= 4 || HTML_BLOCK.test(text)) {
       // Indented code, an HTML block or MDX's code, which runs to the next blank line.
       while (i < lines.length && !blank(lines[i]!.text)) i++;
       asked = { ignore: false, allow: {} };
@@ -159,7 +202,7 @@ function blocks(lines: Line[], where: string, file: string, found: Hardcoded[]):
       const words = text
         .slice(heading[0].length)
         .replace(/(?:^|[ \t]+)#+[ \t]*$/, '')
-        .replace(/[ \t]*\{#[\w-]+\}[ \t]*$/, '');
+        .replace(/[ \t]*\{(?:#[\w-]+|\/\*\s*#[\w-]+\s*\*\/)\}[ \t]*$/, '');
       say({ ...first, column: first.column + heading[0].length - indentOf(text) }, words, 'heading');
       asked = { ignore: false, allow: {} };
       i++;
@@ -224,7 +267,8 @@ function nested(lines: Line[], where: string, file: string, found: Hardcoded[], 
 
 /** Whether a line starts a block, which ends a paragraph above it. */
 function interrupts(text: string): boolean {
-  if (FENCE.test(text) || HEADING.test(text) || BREAK.test(text) || QUOTE.test(text) || HTML_BLOCK.test(text)) return true;
+  if (FENCE.test(text) || HEADING.test(text) || BREAK.test(text) || QUOTE.test(text) || HTML_BLOCK.test(text) || CONTAINER.test(text))
+    return true;
   // An ordered list interrupts a paragraph only from 1, and an empty item none.
   const item = ITEM.exec(text);
   return item !== null && !blank(text.slice(item[0].length)) && (/^[-*+]$/.test(item[2]!) || /^1[.)]$/.test(item[2]!));
@@ -314,6 +358,7 @@ export function proseOf(markdown: string): string | undefined {
     .replace(/!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])?/g, '')
     .replace(/\[\^[^\]]+\]/g, '')
     .replace(/\[([^\]]+)\](?:\((?:[^()\s]|\([^)]*\))*(?:\s+"[^"]*")?\)|\[[^\]]*\])/g, '$1')
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<\/?[A-Za-z][\w-]*(?:\s[^>]*)?\/?>/g, '');
   for (const mark of ['\\*\\*', '__', '~~', '\\*']) text = text.replace(new RegExp(`${mark}(?=\\S)([\\s\\S]*?\\S)${mark}`, 'g'), '$1');

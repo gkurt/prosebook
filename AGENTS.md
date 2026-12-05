@@ -300,8 +300,9 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   `RegExp` matches, `namedIn`; text `scan.developerText` opens, `[React] …`, being a developer's), never a call `scan.skipCalls` names, nor anything inside one, `scan.scriptProperties`' values in any
   script and, in components only, `scan.properties`', a call's or property's lowercase string with no space being a code
   (`IDENTIFIER`, `CAMEL`, and a call's `CONSTANT`), an options object's property naming no text read only as a phrase
-  (`PHRASE`), each place reported once, none of it in tests or stories
-  or their helpers (`NOT_APP`). An element's run of text and values (`isRunValue`: `{name}`, or `pickOf`'s
+  (`PHRASE`), each place reported once, none of it in tests or stories, their helpers and folders, mocks, tools'
+  configs or lint rules (`NOT_APP`, by path). A call is named by its whole name, or its root one level down (`toast.error`,
+  not `toast.classList.replace`), `window.`, `globalThis.` and `self.` read past (`GLOBALS`). An element's run of text and values (`isRunValue`: `{name}`, or `pickOf`'s
   ternary between two strings) is one string,
   each value a template's hole, as `jsxText` renders it, with `decodeEntities`, since oxc leaves `&nbsp;`
   as written; `extract` reads JSX text through the same `jsxText`. `looksLikeCode` keeps IDs, hosts,
@@ -335,7 +336,9 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   wherever every entry is placed, in code or the docs. A reader of its own, not CommonMark's: enough of the blocks to find where each
   piece of prose starts (`blocks`, a list item's or a quote's lines read again as blocks), each piece's inline Markdown
   taken to its words by `proseOf`, code spans and URLs kept for `docMessageOf` (`scanned.ts`) to make placeholders.
-  A comment above a block asks of it (`prosebook-ignore`, `ALLOW_COMMENT`); `severityOf` reads `lint.docs` for them. `pseudo.ts`: accents, doubled vowels and padding to the length a translation
+  A comment above a block asks of it (`prosebook-ignore`, `ALLOW_COMMENT`), in MDX `{/* … */}` (`MDX_COMMENT`);
+  `severityOf` reads `lint.docs` for them. Raw HTML (`RAW_BLOCK`) runs to its closing tag and an MDX import or export
+  while a bracket is open (`bracketsIn`), past blank lines; a container's fence (`CONTAINER`) gives its title as a heading. `pseudo.ts`: accents, doubled vowels and padding to the length a translation
   reaches (`GROWTH`, by length), which the Android test reads in its pseudo-locale.
 - `src/tools/sarif.ts`: findings as a SARIF 2.1.0 log, for `--format sarif` on `lint`, `scan`, `status`
   and `check`. The CLI adds results beside its text, which goes to stderr then, and gives each a line.

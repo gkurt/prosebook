@@ -92,6 +92,66 @@ describe("a doc's prose", () => {
     expect([...args.keys()]).toEqual(['code', 'code2', 'link']);
   });
 
+  test('script, style and pre run to their closing tag, and an MDX export to its end, blank lines and all', () => {
+    const md = [
+      '<style>',
+      '.a { color: red; }',
+      '',
+      '.b { color: blue; }',
+      '</style>',
+      '',
+      '<script setup>',
+      'const a = 1;',
+      '',
+      'const b = "not prose at all";',
+      '</script>',
+      '',
+      'export const meta = {',
+      '  title: "Basics",',
+      '',
+      "  description: 'Learn the basics of the tool here',",
+      '};',
+      '',
+      'The prose after them.',
+    ].join('\n');
+    expect(proseIn('a.mdx', md).map((p) => p.text)).toEqual(['The prose after them.']);
+  });
+
+  test("MDX comments ask of the block below as HTML's do, and a heading's id comment is no words", () => {
+    const md = [
+      '{/* prosebook-ignore */}',
+      'This paragraph is ignored.',
+      '',
+      '## Rule details {/* #details */}',
+      '',
+      '{/* A comment',
+      '   that spans lines */}',
+      '',
+      'Linted, with {/* a comment */} in it.',
+    ].join('\n');
+    expect(proseIn('n.mdx', md).map((p) => [p.where, p.text])).toEqual([
+      ['heading', 'Rule details'],
+      ['paragraph', 'Linted, with in it.'],
+    ]);
+  });
+
+  test("a container's fences are no prose, its title a heading, and its body blocks", () => {
+    const md = [
+      ':::warning SECURITY NOTES',
+      '`envPrefix` should not be set to an empty string.',
+      ':::',
+      '',
+      '::: tip',
+      'A tip, in the container.',
+      ':::',
+    ].join('\n');
+    expect(proseIn('c.md', md).map((p) => [p.line, p.where, p.text])).toEqual([
+      [1, 'heading', 'SECURITY NOTES'],
+      [2, 'paragraph', '`envPrefix` should not be set to an empty string.'],
+      [6, 'paragraph', 'A tip, in the container.'],
+    ]);
+  });
+
   test('a comment above a block passes it by or exempts it', () => {
     const md = `<!-- prosebook-ignore -->
 Click here, ignored.

@@ -196,6 +196,10 @@ describe('voice', () => {
     expect(found('fronted-modifier', [{ text: 'Left empty, each session gets a separate folder.' }])[0]).toEqual([
       '"Left empty," opens the sentence with a modifier: start with the subject or a whole clause, as "When worktrees are enabled, a session…" or "A session works in a worktree when…"',
     ]);
+    // A placeholder in the opening is said as written, not as the mark the lint reads it as.
+    expect(found('fronted-modifier', [{ text: 'Combined with {theme}, it provides a search bar for the site.' }])[0]![0]).toStartWith(
+      '"Combined with {theme}," opens the sentence',
+    );
   });
 
   test('tagline: a noun and a participle after a comma', () => {
@@ -273,6 +277,7 @@ describe('voice', () => {
       expect(fixture({}, { source: 'de' }).lint.rules[`voice/${rule}`]?.severity).toBe('off');
     }
     expect(config.lint.docs).toMatchObject({
+      'formatted-by-hand': 'off',
       'voice/pointing': 'off',
       'voice/of-its-own': 'off',
       'voice/semicolons': 'off',
