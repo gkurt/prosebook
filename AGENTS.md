@@ -117,8 +117,9 @@ Runtime (`prosebook`, `prosebook/react`, `prosebook/react/server`, `prosebook/pr
   or refuse. `resolveConfig` alone, being synchronous, leaves the module unread.
 - `src/react/index.tsx`: `CopyProvider`, `useCopy`, `useLocale`, `Text`, on React 18 too: `useContext` and
   `.Provider`, which the lint allows in that file alone. `test/react18/render.ts` renders it on the repo's `react-18`. `server.ts`: `createServerCopy`,
-  a copy per request through React's `cache`, for server components. An entry of its own: the server
-  build of React refuses the context `index.tsx` makes as it loads, so nothing there may import it.
+  a copy per request through React's `cache`, for server components, its `rich` keyed as `useCopy()`'s (`nodes.tsx`,
+  which both share). An entry of its own: the server build of React refuses the context `index.tsx` makes as it loads,
+  so nothing there may import it.
 - `src/runtime/bind.ts`: what every framework binding shares. `bindCopy` is a copy read through the
   framework's reactivity: `track` on every read, the provider's tags under each rich read's own, `tag` for
   what a tag renderer becomes, `whole` for what a rich read returns and `fresh` for when a read's relative
@@ -349,7 +350,9 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   tests render a component before and after and compare the HTML; keep them passing. It refuses a run
   rather than write a fragment (a pick in code beside words, `splicedText`'s placeholders), reuses a key
   only for the same role, and fills `extract.shared`. Its contexts are `TODO:` drafts, which
-  `loadCatalog` warns of until rewritten.
+  `loadCatalog` warns of until rewritten. A server component (`async`, or in a Next project's `app` folder in a file
+  with no `"use client"`, `serverSide`) reads `t` and `rich` from the app's own `createServerCopy` reader, the first
+  module exporting one (`SERVER_READER`), and is made `async` to await it (`serverCall`); with no reader it's left.
 - `src/tools/types.ts`: what kind of value a JSX expression holds and whether it may be null, and what
   a component takes as `children`, from TypeScript 7's `unstable/async` API (an optional peer, whose
   `TypeFlags` are numbered unlike TypeScript 5's) or, without it, from the expression's syntax. Not `unstable/sync`: under Bun on

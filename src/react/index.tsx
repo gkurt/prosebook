@@ -8,21 +8,13 @@
  * It runs on React 18 too, so it reads its context with `useContext` and provides it with `.Provider`:
  * React 18 has no `use`, and renders a context itself as its consumer.
  */
-import {
-  createContext,
-  Fragment,
-  isValidElement,
-  useContext,
-  useEffect,
-  useMemo,
-  useReducer,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+import { createContext, useContext, useEffect, useMemo, useReducer, useSyncExternalStore, type ReactNode } from 'react';
 
 import { waitingReader, type BoundCopy, type TextProps as Props } from '#src/runtime/bind.ts';
 import type { Copy } from '#src/runtime/copy.ts';
 import type { MessageKey, RegisteredLocale, TagFn } from '#src/runtime/types.ts';
+
+import { tag, whole } from './nodes.tsx';
 
 /** `Copy`, with `rich` returning a `ReactNode`. */
 export type ReactCopy = BoundCopy<ReactNode>;
@@ -80,18 +72,6 @@ export function useLocale(): RegisteredLocale {
     context.copy.subscribe,
     () => context.copy.locale,
     () => context.copy.locale,
-  );
-}
-
-const tag = (render: (chunks: never) => unknown, chunks: unknown[]) => render(keyed(chunks) as never);
-const whole = (parts: unknown[]): ReactNode => <>{keyed(parts)}</>;
-
-/** Text joined where it can be, and each element under its own key, so React never warns about a list. */
-function keyed(parts: unknown[]): (string | ReactNode)[] {
-  if (parts.every((p) => typeof p === 'string')) return [parts.join('')];
-  return parts.map((p, i) =>
-    // oxlint-disable-next-line react/no-array-index-key -- the parts of one message never reorder, so positions are stable keys
-    isValidElement(p) || typeof p === 'object' ? <Fragment key={i}>{p as ReactNode}</Fragment> : (p as ReactNode),
   );
 }
 

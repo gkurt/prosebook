@@ -17,7 +17,7 @@ import { CatalogError, KEY_PATTERN, loadCatalog, SCHEMA_LINE } from './catalog.t
 import type { ResolvedConfig } from './config.ts';
 import { parseMessage, TYPE, type MessageFormatElement } from './icu.ts';
 import { singularOf } from './lint.ts';
-import { endingPick, isNonProse, jsxText, langOf, looksLikeCode, shownLiterals } from './scan.ts';
+import { endingPick, isNonProse, jsxText, langOf, looksLikeCode, shownLiterals, sourceFiles } from './scan.ts';
 import { writeMessage } from './syntax.ts';
 import { syntaxKind, typescriptOracle, type Span, type ValueInfo, type ValueKind } from './types.ts';
 
@@ -419,6 +419,18 @@ interface Context {
   nullable: Set<string>;
   /** The components, by where their element starts, whose `children` take only text. */
   textChildren: Set<number>;
+  server: ServerSide;
+}
+
+/**
+ * Server components, which read no context: they read the app's own `createServerCopy` reader. A component is one where
+ * it is `async`, or in a Next App Router folder in a file with no `"use client"`.
+ */
+interface ServerSide {
+  /** The App Router folders, `app` or `src/app`, of a Next project. */
+  appDirs: string[];
+  /** The module exporting the reader `createServerCopy` made, and its name, looked for once a server component asks. */
+  reader: () => { path: string; name: string } | undefined;
 }
 
 /** Plans the extraction from one file: the edits and the entries, without writing anything. */
@@ -447,6 +459,12 @@ function planFile(path: string, ctx: Context): FilePlan {
 
   let needText = false;
   let needUseCopy = false;
+  const clientFile = (program.body as Node[]).some((st) => st.type === 'ExpressionStatement' && st.directive === 'use client');
+  const inApp = ctx.server.appDirs.some((dir) => path.startsWith(`${dir}/`) || path.startsWith(`${dir}\\`));
+  /** Per server component, by where it starts: how it reads the server copy, and which reads it takes. */
+  const served = new Map<number, { fn: Node; whole: boolean; names: Set<string> }>();
+  let serverReader: { path: string; name: string } | undefined;
+  let saidNoReader = false;
   /** Per component, by where it starts: the call that reads the catalog there. */
   const hooked = new Map<number, string>();
   /** Children now inside a `<Text>`, which the walk does not enter. */
@@ -552,11 +570,14 @@ function planFile(path: string, ctx: Context): FilePlan {
       const text = literalText(literal);
       if (text === undefined || !LETTER.test(text) || looksLikeCode(text) || ignored(literal.start)) continue;
       const message = inSyntax(ctx.config, escapeIcu(text.trim()));
+      const { fn, server } = component();
+      const call = server ? serverCall(fn!, 't', literal.start) : undefined;
+      if (server && call === undefined) continue;
       const { key, reused } = entryFor(message, {}, role, where(parentName));
-      const replacement = `<Text id=${JSON.stringify(key)} />`;
+      const replacement = call === undefined ? `<Text id=${JSON.stringify(key)} />` : `${call}(${JSON.stringify(key)})`;
       plan.edits.push({ start: literal.start, end: literal.end, text: replacement });
       plan.extractions.push({ file, ...position(literal.start), key, message, reused, where: 'text', replacement });
-      needText = true;
+      if (call === undefined) needText = true;
     }
   };
 
@@ -701,8 +722,15 @@ function planFile(path: string, ctx: Context): FilePlan {
     const props = [...values].map(([name, source]) => `${/^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name)}: ${source}`);
     const space = (s: string) => (s === '' ? '' : `{${JSON.stringify(s)}}`);
     let read = `<Text id=${JSON.stringify(key)}${props.length > 0 ? ` values={{ ${props.join(', ')} }}` : ''} />`;
+    const { fn: owner, server } = component();
+    // A server component reads its own copy: `t`, or `rich` for a sentence with tags.
+    if (server) {
+      const call = serverCall(owner!, tags.size > 0 ? 'rich' : 't', start);
+      if (call === undefined) return;
+      read = `{${call}(${JSON.stringify(key)}${props.length > 0 ? `, { ${props.join(', ')} }` : ''})}`;
+    }
     // A component whose children are typed `string` takes no element: there the text is `t()`'s.
-    if (textOnly) {
+    else if (textOnly) {
       const fn = components.findLast((c) => c.isComponent)?.fn;
       const call = tags.size === 0 && fn?.body?.type === 'BlockStatement' ? hookFor(fn) : undefined;
       if (call === undefined) {
@@ -718,7 +746,7 @@ function planFile(path: string, ctx: Context): FilePlan {
     plan.edits.push({ start, end, text: replacement });
     for (const n of nodes) consumed.add(n);
     plan.extractions.push({ file, ...position(start), key, message, reused, where: 'text', replacement });
-    if (!textOnly) needText = true;
+    if (!textOnly && !server) needText = true;
   };
 
   const extractAttribute = (attr: Node, element: Node) => {
@@ -788,11 +816,14 @@ function planFile(path: string, ctx: Context): FilePlan {
       );
       return;
     }
-    const call = hookFor(fn);
+    const server = component().server;
+    const call = server ? serverCall(fn, 't', node.start) : hookFor(fn);
     if (call === undefined) {
-      plan.warnings.push(
-        `${file}:${at.line}:${at.column} ${name}="${text}": its component binds both \`t\` and \`copy\` already; left as it is`,
-      );
+      if (!server) {
+        plan.warnings.push(
+          `${file}:${at.line}:${at.column} ${name}="${text}": its component binds both \`t\` and \`copy\` already; left as it is`,
+        );
+      }
       return;
     }
     const tag = elementName(element) ?? 'element';
@@ -850,6 +881,52 @@ ${indent}const copy = useCopy();`);
     return call;
   };
 
+  /** The innermost component, and whether it renders on the server. */
+  const component = () => {
+    const fn = components.findLast((c) => c.isComponent)?.fn;
+    return { fn, server: fn !== undefined && !clientFile && (fn.async === true || inApp) };
+  };
+
+  /**
+   * In a server component, the call that reads the catalog, `t` or `rich`, from `await serverCopy()`, which the
+   * component is made `async` for; or nothing, said once, where the app has no reader or the component no body.
+   */
+  const serverCall = (fn: Node, read: 't' | 'rich', at: number): string | undefined => {
+    const where = position(at);
+    const name = componentName(fn, undefined) ?? 'this component';
+    if (fn.body?.type !== 'BlockStatement') {
+      plan.warnings.push(
+        `${file}:${where.line}:${where.column} ${name} renders on the server and returns its JSX with no body to read the server copy in; left as it is`,
+      );
+      return undefined;
+    }
+    serverReader ??= ctx.server.reader();
+    if (serverReader === undefined) {
+      if (!saidNoReader) {
+        plan.warnings.push(
+          `${file}:${where.line}:${where.column} ${name} renders on the server, where useCopy() and <Text> fail: export a reader made by createServerCopy, as API.md's "On a server" shows, then extract again; left as it is`,
+        );
+      }
+      saidNoReader = true;
+      return undefined;
+    }
+    let use = served.get(fn.start);
+    if (use === undefined) {
+      const taken = new Set([...topLevel, ...bindingsIn(fn)]);
+      const whole = taken.has('t') || taken.has('rich');
+      if (whole && taken.has('copy')) {
+        plan.warnings.push(
+          `${file}:${where.line}:${where.column} ${name} already binds t, rich and copy, so the server copy has no name here; left as it is`,
+        );
+        return undefined;
+      }
+      use = { fn, whole, names: new Set() };
+      served.set(fn.start, use);
+    }
+    use.names.add(read);
+    return use.whole ? `copy.${read}` : read;
+  };
+
   const visit = (node: Node, parent: Node | undefined) => {
     const isFunction = node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression';
     if (isFunction) {
@@ -885,14 +962,35 @@ ${indent}const copy = useCopy();`);
 
   visit(program, undefined);
   plan.extractions.sort((a, b) => (a.line !== b.line ? a.line - b.line : a.column - b.column));
-  if (needText || needUseCopy) importEdit(program, code, plan, [...(needText ? ['Text'] : []), ...(needUseCopy ? ['useCopy'] : [])]);
+  if (needText || needUseCopy)
+    importEdit(program, code, plan, [...(needText ? ['Text'] : []), ...(needUseCopy ? ['useCopy'] : [])], MODULE);
+  for (const { fn, whole, names } of served.values()) {
+    const first = fn.body.body[0] as Node | undefined;
+    const indent = first ? ' '.repeat(position(first.start).column - 1) : '  ';
+    const binding = whole ? 'copy' : `{ ${[...names].sort().reverse().join(', ')} }`;
+    plan.edits.push({
+      start: fn.body.start + 1,
+      end: fn.body.start + 1,
+      text: `\n${indent}const ${binding} = await ${serverReader!.name}();`,
+    });
+    if (fn.async !== true) plan.edits.push({ start: fn.start, end: fn.start, text: 'async ' });
+  }
+  if (served.size > 0) importEdit(program, code, plan, [serverReader!.name], specifierTo(path, serverReader!.path));
   return plan;
 }
 
-/** Adds the names to an existing `prosebook/react` import, or a new import after the last one. */
-function importEdit(program: Node, code: string, plan: FilePlan, wanted: string[]) {
+/** How the file at `from` imports the module at `to`: a relative path, without its extension, as a bundler resolves it. */
+function specifierTo(from: string, to: string): string {
+  const path = relative(dirname(from), to)
+    .replaceAll('\\', '/')
+    .replace(/\.[cm]?[jt]sx?$/, '');
+  return path.startsWith('.') ? path : `./${path}`;
+}
+
+/** Adds the names to an existing import of `module`, or a new import after the last one. */
+function importEdit(program: Node, code: string, plan: FilePlan, wanted: string[], module: string) {
   const imports = (program.body as Node[]).filter((s) => s.type === 'ImportDeclaration');
-  const existing = imports.find((s) => s.source.value === MODULE && s.importKind !== 'type');
+  const existing = imports.find((s) => s.source.value === module && s.importKind !== 'type');
   if (existing) {
     const named = (existing.specifiers as Node[]).filter((s) => s.type === 'ImportSpecifier');
     const have = new Set(named.map((s) => s.local.name as string));
@@ -903,7 +1001,7 @@ function importEdit(program: Node, code: string, plan: FilePlan, wanted: string[
       return;
     }
   }
-  const line = `import { ${wanted.join(', ')} } from '${MODULE}';`;
+  const line = `import { ${wanted.join(', ')} } from '${module}';`;
   const last = imports.at(-1);
   if (last) {
     plan.edits.push({ start: last.end, end: last.end, text: `\n${line}` });
@@ -983,6 +1081,7 @@ export async function planExtract(
   const entries: NewEntry[] = [];
   const { areas, warnings } = areasFor(config, paths, options.area);
   const oracle = options.types === false ? undefined : await typescriptOracle(config.root, paths);
+  const server = serverSide(config);
   try {
     // One file at a time: each plan sees the entries the ones before it added.
     const files: FilePlan[] = [];
@@ -1011,7 +1110,7 @@ export async function planExtract(
           if (kind === 'string') textChildren.add(elements[i]!.start);
         });
       }
-      const plan = planFile(path, { config, area: areas.get(path)!, known, entries, kinds, nullable, textChildren });
+      const plan = planFile(path, { config, area: areas.get(path)!, known, entries, kinds, nullable, textChildren, server });
       plan.warnings.unshift(...(warnings.get(path) ?? []));
       files.push(plan);
     }
@@ -1020,6 +1119,31 @@ export async function planExtract(
     await oracle?.close();
   }
 }
+
+/** Where components render on the server: a Next project's App Router folders, and the app's server reader. */
+function serverSide(config: ResolvedConfig): ServerSide {
+  let manifest: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {};
+  try {
+    manifest = JSON.parse(readFileSync(join(config.root, 'package.json'), 'utf8')) as typeof manifest;
+  } catch {}
+  const next = manifest.dependencies?.next !== undefined || manifest.devDependencies?.next !== undefined;
+  const appDirs = next ? [join(config.root, 'app'), join(config.root, 'src', 'app')].filter((dir) => existsSync(dir)) : [];
+  const reader = () => {
+    for (const file of sourceFiles(
+      [...new Set([...config.scan.dirs, config.root])],
+      ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs'],
+      [config.out],
+    )) {
+      const name = SERVER_READER.exec(readFileSync(file, 'utf8'))?.[1];
+      if (name !== undefined) return { path: file, name };
+    }
+    return undefined;
+  };
+  return { appDirs, reader };
+}
+
+/** `export const serverCopy = createServerCopy(…)`: the reader a server component awaits, by whatever name. */
+const SERVER_READER = /export\s+const\s+([A-Za-z_$][\w$]*)\s*=\s*createServerCopy\s*[<(]/;
 
 /**
  * Each file's area: `--area`'s, or its own. Two files that would share one, `routes/notifications.tsx`

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 import { acceptedLocales, defineCatalog, type DevHooks, type HotHook } from 'prosebook';
 import { CopyProvider, Text, useCopy } from 'prosebook/react';
@@ -95,6 +96,29 @@ test('a server copy asks for the locale, negotiates it, and comes back with its 
   expect(copy.locale).toBe('de');
   expect([copy.t('a.b' as never, { n: 1234 } as never), copy.t('a.b' as never)]).toEqual(['Warenkorb 1.234', 'Warenkorb {n}']);
   expect(errors).toEqual(['{n} has no value']);
+});
+
+test("a server copy's rich read is one node, each element in it keyed, as useCopy()'s is", async () => {
+  const catalog = defineCatalog({
+    source: 'en',
+    locales: ['en'],
+    messages: { en: compiled([['a.terms', parseMessage('Read the <link>terms</link> and <b>rules</b>.')]]) },
+    loaders: {},
+  });
+  const copy = await createServerCopy(catalog, () => 'en')();
+  const said: unknown[] = [];
+  const error = console.error;
+  console.error = (...args: unknown[]) => said.push(args.join(' '));
+  try {
+    const node = copy.rich('a.terms' as never, {
+      link: (chunks: ReactNode) => <a href="/terms">{chunks}</a>,
+      b: (chunks: ReactNode) => <b>{chunks}</b>,
+    });
+    expect(renderToStaticMarkup(<p>{node}</p>)).toBe('<p>Read the <a href="/terms">terms</a> and <b>rules</b>.</p>');
+  } finally {
+    console.error = error;
+  }
+  expect(said).toEqual([]);
 });
 
 test('a server copy asks for its options per request too', async () => {

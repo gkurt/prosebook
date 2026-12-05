@@ -543,10 +543,17 @@ export const serverCopy = createServerCopy(catalog, async () => {
 
 ```tsx
 export default async function Page() {
-  const { t, locale } = await serverCopy();
-  return <h1 lang={locale}>{t('app.title')}</h1>;
+  const { t, rich, locale } = await serverCopy();
+  return (
+    <main lang={locale}>
+      <h1>{t('app.title')}</h1>
+      <p>{rich('app.terms', { link: (chunks) => <a href="/terms">{chunks}</a> })}</p>
+    </main>
+  );
 }
 ```
+
+Its `rich` returns one node, each element in it keyed, as `useCopy()`'s does.
 
 **Hydration.** A server-rendered page must hydrate in the same locale, so the browser's copy waits too. Create the copy above
 a `<Suspense>` and wait for it below, since a component that suspends before it mounts loses its state:
@@ -1788,6 +1795,10 @@ profile.hi-read-the-terms:
 - The area is the file's name in kebab case (`CartPanel.tsx` → `cart-panel`). `extract: { shared: 'common' }` gathers words every
   feature says (`Cancel`) in one area.
 - `kind` and `surface` come from the element (`<button>` an action, `<h2>` a heading).
+- A server component, `async` or in a Next app's `app` folder in a file with no `"use client"`, reads the app's
+  [server copy](#on-a-server): `const { t, rich } = await serverCopy()`, imported from the module exporting the reader
+  `createServerCopy` made, and `t('…')` or `rich('…', { … })` where `<Text>` would stand. A page made `async` for it stays
+  one. Without such a module, server components are left as they are, with a warning.
 - `{n} {n === 1 ? 'file' : 'files'}` becomes one plural. A sentence whose parts code picks stays, with a warning.
 - Placeholders are typed through the project's TypeScript 7: a number becomes `{n, number}`, a `Date` `{when, date, medium}`, a
   number before a plural noun a plural. Without TypeScript 7, the placeholder's syntax decides the type. The rest of

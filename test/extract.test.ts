@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createElement, type ComponentType } from 'react';
+import { createElement, type ComponentType, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { createCopy, type Catalog } from 'prosebook';
@@ -101,6 +101,91 @@ describe('prosebook extract', () => {
     const { Profile: Before } = (await import(join(config.root, 'src', 'Before.tsx'))) as { Profile: ComponentType<typeof props> };
     const { Profile: After } = (await import(join(config.root, 'src', 'After.tsx'))) as { Profile: ComponentType<typeof props> };
     expect(render(After)).toBe(render(Before));
+  });
+
+  test("a server component reads the app's server copy, and renders what it did", async () => {
+    const footer = `import { Link } from './link';
+
+export default async function Footer({ year }: { year: number }) {
+  const label = await Promise.resolve('Deploy');
+  return (
+    <footer aria-label="Site footer">
+      <p>
+        &copy; {year} Acme. All rights reserved.
+      </p>
+      <p>
+        Read the <Link href="/source">source on GitHub</Link>.
+      </p>
+      <span>{label}</span>
+    </footer>
+  );
+}
+`;
+    const link =
+      'export const Link = ({ href, children }: { href: string; children?: unknown }) => <a href={href}>{children as never}</a>;\n';
+    const reader =
+      "import { createServerCopy } from 'prosebook/react/server';\nimport { catalog } from '../../src/copy/index.ts';\n\nexport const serverCopy = createServerCopy(catalog, () => 'en');\n";
+    const config = fixture(
+      {
+        'components/before.tsx': footer,
+        'components/footer.tsx': footer,
+        'components/link.tsx': link,
+        'lib/copy/server.ts': reader,
+      },
+      { scan: { dirs: ['.'] } },
+    );
+    const plan = await planExtract(config, [join(config.root, 'components', 'footer.tsx')], { area: 'footer', types: false });
+    expect(plan.files.flatMap((f) => f.warnings)).toEqual([]);
+    applyExtract(config, plan);
+    generate(config);
+
+    const after = readFileSync(join(config.root, 'components', 'footer.tsx'), 'utf8');
+    expect(after).toContain("import { serverCopy } from '../lib/copy/server';");
+    expect(after).toContain('  const { t, rich } = await serverCopy();\n  const label');
+    expect(after).toContain('<footer aria-label={t("footer.site-footer-aria")}>');
+    expect(after).toContain('{rich("footer.read-the-source-on", { link: (chunks) => <Link href="/source">{chunks}</Link> })}');
+    expect(after).not.toContain('prosebook/react');
+
+    type Footer = (props: { year: number }) => Promise<ReactElement>;
+    const { default: Before } = (await import(join(config.root, 'components', 'before.tsx'))) as { default: Footer };
+    const { default: After } = (await import(join(config.root, 'components', 'footer.tsx'))) as { default: Footer };
+    expect(renderToStaticMarkup(await After({ year: 2026 }))).toBe(renderToStaticMarkup(await Before({ year: 2026 })));
+  });
+
+  test("in a Next app, a component in the App Router without 'use client' renders on the server, and is made async", async () => {
+    const config = fixture(
+      {
+        'package.json': JSON.stringify({ dependencies: { next: '^16.0.0' } }),
+        'app/page.tsx': 'export default function Page() {\n  return <h1>Welcome back</h1>;\n}\n',
+        'app/search.tsx':
+          '\'use client\';\n\nexport default function Search() {\n  return <input placeholder="Search for products" />;\n}\n',
+        'src/server-copy.ts': "export const serverCopy = createServerCopy(catalog, () => 'en');\n",
+      },
+      { scan: { dirs: ['.'] } },
+    );
+    const plan = await planExtract(
+      config,
+      ['app/page.tsx', 'app/search.tsx'].map((f) => join(config.root, f)),
+      { area: 'home', types: false },
+    );
+    applyExtract(config, plan);
+    expect(readFileSync(join(config.root, 'app', 'page.tsx'), 'utf8')).toBe(
+      'import { serverCopy } from \'../src/server-copy\';\n\nexport default async function Page() {\n  const { t } = await serverCopy();\n  return <h1>{t("home.welcome-back")}</h1>;\n}\n',
+    );
+    expect(readFileSync(join(config.root, 'app', 'search.tsx'), 'utf8')).toContain("import { useCopy } from 'prosebook/react';");
+  });
+
+  test('a server component is left as it is where the app has no server copy, with the fix', async () => {
+    const config = fixture({
+      'package.json': JSON.stringify({ dependencies: { next: '^16.0.0' } }),
+      'app/page.tsx': 'export default async function Page() {\n  return <h1>Welcome back</h1>;\n}\n',
+    });
+    const plan = await planExtract(config, [join(config.root, 'app', 'page.tsx')], { area: 'home', types: false });
+    expect(plan.files[0]!.extractions).toEqual([]);
+    expect(plan.files[0]!.edits).toEqual([]);
+    expect(plan.files[0]!.warnings).toEqual([
+      'app/page.tsx:2:14 Page renders on the server, where useCopy() and <Text> fail: export a reader made by createServerCopy, as API.md\'s "On a server" shows, then extract again; left as it is',
+    ]);
   });
 
   test('the catalog entries carry a kind, surface, context and argument docs to review', async () => {
