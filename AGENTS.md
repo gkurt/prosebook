@@ -180,7 +180,8 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   entry's `closed`, a boolean for `true`/`false` arms, and `| null | undefined` with a `null` arm, which
   the runtime's `h.s` picks for an absent value; `unionOf` merges two uses of one argument. `{x, list}`,
   `{x, duration}` and `{x, relative}` are prosebook's, not ICU's: `standIns` writes each as a plain placeholder before
-  formatjs reads the message, past ICU's quotes, and `withExtensions` puts back an `ExtensionElement`
+  formatjs reads the message, past ICU's quotes as formatjs reads them (a quote opens only before `{ } < >`, and `#`
+  directly in a plural's arm), and `withExtensions` puts back an `ExtensionElement`
   (`LIST`, `DURATION`, `RELATIVE`, type numbers past formatjs's, found with `extensionOf`, named by `kindOf`;
   `extensionFormat` reads a named one, a relative format's `date` as that date format's options). Code that doesn't know
   them passes them by, so every writer and target checks for them first: the MF1 and MF2 writers,
@@ -201,8 +202,12 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   `:time` and `:datetime` names a format of the config's, resolved as the function is read (`named`),
   inherited through `.input`, and whole: no other option may stand beside it but `select`.
   `:pb:entry`, namespaced as the spec asks of a function of an implementation's own, takes its key as
-  a literal operand. `mf1.ts`: the tree written as MF1,
-  which refuses options from arguments. `syntax.ts`: the one
+  a literal operand. The writer leaves bare a placeholder of a selector's argument that formats as the selector does
+  (`formatting`), writes a plain one beside a number selector as `:string`, and sorts a number selector's keys, so
+  writing what was read gives the same text. `mf1.ts`: the tree written as MF1,
+  which refuses options from arguments; `escape` quotes each run of special characters once and doubles an apostrophe only
+  where ICU would read it as opening a quote, which `scanned.ts` shares. A date with no MF1 style of its own (`:date`)
+  is written as its skeleton, as MF1's styles are `Intl`'s `dateStyle`, which MF2's lengths match only in part. `syntax.ts`: the one
   switch between them (`messageFormat` in the config). `migrate.ts`: `prosebook migrate`, which renders
   each message both ways before writing.
 - `src/tools/native/`: the Rust, Swift and Kotlin files `generate` writes for the config's `native`
@@ -347,7 +352,9 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   taken to its words by `proseOf`, code spans and URLs kept for `docMessageOf` (`scanned.ts`) to make placeholders.
   `fixDocs` is `lint --docs --fix`: each edit of a safe fix, taken to whole words of the ICU text (`proseEdit`), found in its
   block's Markdown with code spans, link targets, tags and escapes masked (`NOT_PROSE`), widened by the words around it
-  until it stands once (`placed`), else skipped and counted. A rule's `on.docs` reads a doc's untyped prose beside the kinds
+  until it stands once (`placed`), else, where the phrase stands as often as the message says it, the nth (`ProseEdit.nth`),
+  else skipped and counted. Places go last first and a message's edits in order (`proseEdits`), so no column goes
+  stale; the context passes emphasis, escapes and brackets, and a table cell or list item is its own block. A rule's `on.docs` reads a doc's untyped prose beside the kinds
   it names (`voice/colon-clause`'s).
   A comment above a block asks of it (`prosebook-ignore`, `ALLOW_COMMENT`), in MDX `{/* … */}` (`MDX_COMMENT`);
   `severityOf` reads `lint.docs` for them. Raw HTML (`RAW_BLOCK`) runs to its closing tag and an MDX import or export
@@ -654,7 +661,9 @@ build and checks what it says; CI's `examples` job runs it after each example's 
 build. The examples link prosebook's bin only once `dist/cli.js` exists, so CI installs again after
 building. `vue` and `svelte` typecheck with `vue-tsc` and `svelte-check` on TypeScript 6, since both need
 the TypeScript API that 7 lacks. `test/fixture.ts` builds projects on disk under `test/.tmp/` and evaluates
-compiled messages. `test/preload.ts` (bunfig's) gives the framework tests Solid's and Svelte's browser
+compiled messages. `test/properties/` holds fast-check properties (the writers against the readers, compiled
+against `renderer`, `lint --fix`, `lint --docs --fix`, `extract` and `rename`), each with the cases it shrank to;
+`PROPERTY_RUNS` (100) and `PROPERTY_SEED` (1, or `random`) run them longer. `test/preload.ts` (bunfig's) gives the framework tests Solid's and Svelte's browser
 builds, which Bun would otherwise resolve to their server builds, and compiles `.svelte` files.
 
 ## Conventions

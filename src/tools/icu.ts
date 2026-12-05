@@ -151,13 +151,20 @@ type StandIn = { name: string; kind: string; style: string | undefined };
 
 /**
  * The message with each list, duration, relative and entry placeholder written as a plain one formatjs reads, which
- * `withExtensions` puts back. Quoted text is passed by, as ICU quotes: an apostrophe before a brace,
- * `#`, `|` or a tag's `<` opens a quote, and `''` is an apostrophe.
+ * `withExtensions` puts back. Quoted text is passed by, as formatjs quotes: an apostrophe before a brace or a tag's `<`
+ * or `>` opens a quote, and before `#` directly in a plural's arm (a tag's included, not a select's), and `''` is an
+ * apostrophe.
  */
 function standIns(text: string): { stand: string; found: StandIn[] } {
   const found: StandIn[] = [];
   let stand = '';
   let quoted = false;
+  // Each brace open: a placeholder (its kind, as written) or an arm of one.
+  const open: ({ kind: string } | { plural: boolean })[] = [];
+  const inPlural = () => {
+    const top = open.at(-1);
+    return top !== undefined && 'plural' in top && top.plural;
+  };
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!;
     if (c === "'") {
@@ -166,13 +173,29 @@ function standIns(text: string): { stand: string; found: StandIn[] } {
         i++;
         continue;
       }
-      if (quoted || /[{}#|<>]/.test(text[i + 1] ?? '')) quoted = !quoted;
+      const next = text[i + 1] ?? '';
+      if (quoted || /[{}<>]/.test(next) || (next === '#' && inPlural())) quoted = !quoted;
+      stand += c;
+      continue;
+    }
+    if (quoted) {
       stand += c;
       continue;
     }
     EXTENSION.lastIndex = i;
-    const m = c === '{' && !quoted ? EXTENSION.exec(text) : null;
+    const m = c === '{' ? EXTENSION.exec(text) : null;
     if (m === null) {
+      if (c === '{') {
+        const top = open.at(-1);
+        if (top !== undefined && 'kind' in top && /^(?:plural|selectordinal|select)$/.test(top.kind)) {
+          open.push({ plural: top.kind !== 'select' });
+        } else {
+          ARGUMENT_KIND.lastIndex = i;
+          open.push({ kind: ARGUMENT_KIND.exec(text)?.[1] ?? '' });
+        }
+      } else if (c === '}') {
+        open.pop();
+      }
       stand += c;
       continue;
     }
@@ -183,6 +206,8 @@ function standIns(text: string): { stand: string; found: StandIn[] } {
   }
   return { stand, found };
 }
+
+const ARGUMENT_KIND = /\{\s*[^\s{},]+\s*,\s*(\w+)/y;
 
 function withExtensions(
   ast: MessageFormatElement[],
@@ -521,6 +546,13 @@ export function numberOptions(el: NumberElement): NumberFormatOptions | undefine
   const unknown = style.tokens.filter((t) => !stemIsKnown(t.stem, t.options)).map((t) => t.stem);
   if (unknown.length > 0) throw new Error(`{${el.value}} has skeleton stems the formatter drops without a word: ${unknown.join(', ')}`);
   const options = style.parsedOptions as Intl.NumberFormatOptions;
+  // formatjs reads `scale/100` as an option `Intl` doesn't know, so the number would show unscaled.
+  if ('scale' in options) {
+    const percent = options.style === 'percent' ? ': percent already shows the number times 100' : '';
+    throw new Error(
+      `{${el.value}} has a skeleton scaling the number, which the formatter drops without a word${percent}; scale the value you pass instead`,
+    );
+  }
   // An option an argument gives is checked with a stand-in: `Intl` refuses a currency style without
   // its currency. Whether the argument's value suits it is known only as the message renders.
   const args = optionArgsOf(el) ?? {};

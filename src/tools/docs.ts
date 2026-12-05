@@ -80,27 +80,56 @@ export function fixDocs(config: ResolvedConfig, messages: readonly Message[]): D
   const changed = new Set<string>();
   let fixed = 0;
   let skipped = 0;
+  // Every place with the edits its message's fixes make there, from the end of each file back, so an edit never moves
+  // a place still to come (a cell after it on the row).
+  const work: { place: Hardcoded; pairs: (ProseEdit | undefined)[] }[] = [];
   for (const message of messages) {
     const findings = lint([message], config, []).filter((f) => f.fix !== undefined && f.unsafe !== true);
-    // Each edit apart: a fix of every `does not` in a text is one edit per place, with code between them.
-    for (const edit of findings.flatMap((f) => f.fix!)) {
-      const pair = proseEdit(message.text, edit);
-      for (const place of message.places ?? []) {
-        if (place.via !== 'doc') continue;
-        const source = sources.get(place.file) ?? readFileSync(join(config.root, place.file), 'utf8');
-        const next = pair === undefined ? undefined : placed(source, place, pair);
-        if (next === undefined) {
-          skipped++;
-          continue;
-        }
-        sources.set(place.file, next);
-        changed.add(place.file);
-        fixed++;
+    const pairs = proseEdits(
+      message.text,
+      findings.flatMap((f) => f.fix!),
+    );
+    if (pairs.length === 0) continue;
+    for (const place of message.places ?? []) if (place.via === 'doc') work.push({ place, pairs });
+  }
+  work.sort((a, b) => (a.place.line !== b.place.line ? b.place.line - a.place.line : b.place.column - a.place.column));
+  for (const { place, pairs } of work) {
+    for (const pair of pairs) {
+      const source = sources.get(place.file) ?? readFileSync(join(config.root, place.file), 'utf8');
+      const next = pair === undefined ? undefined : placed(source, place, pair);
+      if (next === undefined) {
+        skipped++;
+        continue;
       }
+      sources.set(place.file, next);
+      changed.add(place.file);
+      fixed++;
     }
   }
   for (const file of changed) writeFileSync(join(config.root, file), sources.get(file)!);
   return { fixed, skipped, files: [...changed].sort() };
+}
+
+/**
+ * A text's edits as prose, each apart: a fix of every `does not` in a text is one edit per place, with code between
+ * them. In the order they stand, each read in the text with the ones before it made, as the Markdown has them by then,
+ * so the words around it are the words there. Of two fixes of the same words the first is made, the other found by the
+ * next run.
+ */
+function proseEdits(text: string, edits: Edit[]): (ProseEdit | undefined)[] {
+  const pairs: (ProseEdit | undefined)[] = [];
+  let current = text;
+  let shift = 0;
+  let end = 0;
+  for (const edit of [...edits].sort((a, b) => a.start - b.start)) {
+    if (edit.start < end) continue;
+    end = edit.end;
+    const moved = { ...edit, start: edit.start + shift, end: edit.end + shift };
+    pairs.push(proseEdit(current, moved));
+    current = applyEdits(current, [moved]);
+    shift += edit.text.length - (edit.end - edit.start);
+  }
+  return pairs;
 }
 
 /** A fix as prose: the text it changes, with words around it to widen by, or nothing where it changes a placeholder. */
@@ -109,6 +138,9 @@ interface ProseEdit {
   after: string;
   left: string;
   right: string;
+  /** Which of the text's `before` it is, and how many the text holds, for words the words around can't tell apart. */
+  nth: number;
+  count: number;
 }
 
 function proseEdit(text: string, edit: Edit): ProseEdit | undefined {
@@ -126,7 +158,15 @@ function proseEdit(text: string, edit: Edit): ProseEdit | undefined {
   // The words around it, up to a placeholder on either side.
   const left = text.slice(0, start).replace(/^[\s\S]*[{}]/, '');
   const right = text.slice(text.length - end).replace(/[{}][\s\S]*$/, '');
-  return { before: unescaped(before), after: unescaped(after), left: unescaped(left), right: unescaped(right) };
+  const times = (icu: string) => unescaped(icu).split(unescaped(before)).length - 1;
+  return {
+    before: unescaped(before),
+    after: unescaped(after),
+    left: unescaped(left),
+    right: unescaped(right),
+    nth: times(text.slice(0, start)),
+    count: times(text),
+  };
 }
 
 const WORD = /[\p{L}\p{N}'’]/u;
@@ -145,40 +185,77 @@ const unescaped = (icu: string) => icu.replace(/'([{}<#|][^']*)'/g, '$1').replac
 const NOT_PROSE =
   /(`+)[\s\S]+?\1(?!`)|\]\((?:[^()\s]|\([^)]*\))*(?:\s+"[^"]*")?\)|<[^>\n]+>|\\[!-/:-@[-`{-~]|&\w+;|&#\w+;|\{\/\*[\s\S]*?\*\/\}/g;
 
+/** Emphasis marks, a link's brackets, and what `NOT_PROSE` masks, which the words around a fix pass by. */
+const MARKS = '[*_~\\[\\]\u0000]*';
+
 /** The source with the fix made in the place's block, or nothing where its words aren't there once. */
 function placed(source: string, place: Hardcoded, edit: ProseEdit): string | undefined {
   const lines = source.split(/(?<=\r\n|\n|\r)/);
   let from = 0;
   for (let i = 0; i < place.line - 1; i++) from += lines[i]?.length ?? 0;
-  // The block runs to a blank line or a fence.
+  // The block runs to a blank line or a fence, or to where the next list item, heading, rule or table row starts.
   let to = from;
   for (let i = place.line - 1; i < lines.length; i++) {
-    if (i > place.line - 1 && (blank(lines[i]!) || FENCE.test(lines[i]!))) break;
+    const line = lines[i]!;
+    const starts = ITEM.test(line) || HEADING.test(line) || BREAK.test(line) || /^ {0,3}\|/.test(line);
+    if (i > place.line - 1 && (blank(line) || FENCE.test(line) || starts)) break;
     to += lines[i]!.length;
+  }
+  // A table's cell is its own block: from where it starts to the bar ending it, past code and escapes (masked).
+  if (place.where === 'cell' || place.where === 'header') {
+    from += place.column - 1;
+    const bar = source
+      .slice(from, to)
+      .replace(NOT_PROSE, (m) => '\u0000'.repeat(m.length))
+      .indexOf('|');
+    if (bar !== -1) to = from + bar;
   }
   const block = source.slice(from, to);
   const masked = block.replace(NOT_PROSE, (m) => '\u0000'.repeat(m.length));
-  const pattern = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
-  for (const width of [0, 1, 2, 4]) {
-    const left =
-      width === 0
-        ? ''
-        : edit.left
-            .split(/(?<=\s)/)
-            .slice(-width)
-            .join('');
+  const pattern = (s: string, space = '\\s+') => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, space);
+  // The words around, past emphasis and what's masked where words meet, as `*do not* do not` reads `do not do not`, and
+  // each mark as written or escaped (`\*`, masked), as the prose reads both alike.
+  const around = (s: string) =>
+    Array.from(s)
+      .map((c) => (c === ' ' ? `${MARKS}\\s+${MARKS}` : /[!-/:-@[-`{-~]/.test(c) ? `(?:\\u0000\\u0000|${pattern(c)})` : pattern(c)))
+      .join('');
+  const once = (left: string, right: string) => {
+    const leftSide = left === '' ? '' : `${around(left)}${MARKS}`;
+    const rightSide = right === '' ? '' : `${MARKS}${around(right)}`;
+    const found = [...masked.matchAll(new RegExp(`(${leftSide})(${pattern(edit.before)})${rightSide}`, 'gu'))];
+    return found.length === 1 ? found[0]! : found.length;
+  };
+  // The words alone, then widened by the words around them. A side may be written otherwise in the Markdown (a
+  // footnote's mark after a word), so each width tries both sides, then each alone.
+  const all = [...masked.matchAll(new RegExp(`()(${pattern(edit.before)})`, 'gu'))];
+  if (all.length === 0) return undefined;
+  let found: RegExpExecArray | number = all.length === 1 ? all[0]! : all.length;
+  for (const width of [1, 2, 4]) {
+    if (typeof found !== 'number') break;
+    const left = edit.left
+      .split(/(?<=\s)/)
+      .slice(-width)
+      .join('');
     const right = edit.right
       .split(/(?=\s)/)
       .slice(0, width)
       .join('');
-    if (width > 0 && left === '' && right === '') break;
-    const found = [...masked.matchAll(new RegExp(`(${pattern(left)})(${pattern(edit.before)})${pattern(right)}`, 'gu'))];
-    if (found.length === 0) return undefined;
-    if (found.length > 1) continue;
-    const at = found[0]!.index + found[0]![1]!.length;
-    return source.slice(0, from + at) + edit.after + source.slice(from + at + found[0]![2]!.length);
+    if (left === '' && right === '') break;
+    for (const [l, r] of [
+      [left, right],
+      ['', right],
+      [left, ''],
+    ] as const) {
+      if (l === '' && r === '') continue;
+      found = once(l, r);
+      if (typeof found !== 'number') break;
+    }
   }
-  return undefined;
+  // Words standing alike where the words around them do too: as many in the block as in the prose, the nth is the nth.
+  if (typeof found === 'number' && all.length === edit.count) found = all[edit.nth]!;
+  if (typeof found === 'number') return undefined;
+  const at = found.index + found[1]!.length;
+  return source.slice(0, from + at) + edit.after + source.slice(from + at + found[2]!.length);
 }
 
 /** A line of a block, where its text starts in the file. */

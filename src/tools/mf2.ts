@@ -623,10 +623,12 @@ function element(value: Value, r: Reading): Element {
   if (value.kind === 'literal') return { type: TYPE.literal, value: formatLiteral(value, r.locale) };
   const { name, fn, offset } = value;
   const placeholder = placeholderFor(name, fn, r);
-  // A value less its offset is what `#` prints inside a plural, so a plural with only `other` prints it.
+  // A value less its offset is what `#` prints inside a plural, so a plural with only `other` prints it, of the kind
+  // the value is selected as, so a writer finds it selected one way.
   if (offset !== 0) {
     const pound = { type: TYPE.pound, placeholder } as Element;
-    return { type: TYPE.plural, value: name, offset, pluralType: 'cardinal', options: { other: { value: [pound] } } };
+    const pluralType = fn?.options.select === 'ordinal' ? 'ordinal' : 'cardinal';
+    return { type: TYPE.plural, value: name, offset, pluralType, options: { other: { value: [pound] } } };
   }
   if (fn === undefined || fn.name === 'string')
     return { type: TYPE.argument, value: name, placeholder, ...(fn?.dir && { dir: fn.dir }) } as Element;
@@ -778,7 +780,7 @@ interface Found {
 export function toMf2(ast: Element[], locale: string): string {
   const found = selectorsOf(ast);
   if (found.length === 0) {
-    const pattern = toPattern(ast, { choice: new Map(), variables: new Map(), numeric: new Set(), locale });
+    const pattern = toPattern(ast, { choice: new Map(), variables: new Map(), numeric: new Map(), locale });
     return stringifyMessage({ type: 'message', declarations: [], pattern });
   }
 
@@ -804,8 +806,10 @@ export function toMf2(ast: Element[], locale: string): string {
   let combos: (string | null)[][] = [[]];
   for (const s of found) combos = combos.flatMap((c) => [...s.keys, null].map((k) => [...c, k]));
   const variables = new Map(found.map((s) => [s.arg, s.variable]));
-  // Under a selector declared with more than a bare `:number`, a placeholder spells out its own.
-  const numeric = new Set(found.filter((s) => s.kind !== 'string' && s.fn === undefined).map((s) => s.arg));
+  // A placeholder formatting as its selector's declaration does is written bare, as it reads back the same.
+  const numeric = new Map(
+    found.filter((s) => s.kind !== 'string').map((s) => [s.arg, formatting(s.fn === undefined ? functionRef('number') : written(s.fn))]),
+  );
   const render = (keys: (string | null)[]) =>
     toPattern(ast, { choice: new Map(found.map((s, i) => [s.arg, keys[i]!])), variables, numeric, locale });
   const variants = combos.map((keys) => ({ keys, pattern: render(keys), text: '' }));
@@ -852,6 +856,11 @@ function selectorsOf(ast: Element[]): Found[] {
       if (!s.keys.includes(key)) s.keys.push(key);
     }
   });
+  // A number's keys as a person writes them, exact values first, so the text is the same however the arms were ordered.
+  const order = [...CATEGORIES];
+  const rank = (k: string) => (NUMBER_LITERAL.test(k) ? -1 : order.indexOf(k));
+  for (const s of found.values())
+    if (s.kind !== 'string') s.keys.sort((a, b) => (rank(a) !== rank(b) ? rank(a) - rank(b) : rank(a) === -1 ? Number(a) - Number(b) : 0));
   return [...found.values()];
 }
 
@@ -894,8 +903,8 @@ interface Writing {
   choice: Map<string, string | null>;
   /** The variable `.match` names for each selected argument. */
   variables: Map<string, string>;
-  /** Arguments declared `.input {$n :number}`, whose plain `{$n}` already formats as a number. */
-  numeric: Set<string>;
+  /** Arguments declared as `.match` selectors on a number, each with how its declaration formats (`formatting`), which a plain `{$n}` already does. */
+  numeric: Map<string, string>;
   locale: string;
 }
 
@@ -926,19 +935,25 @@ function toPattern(elements: Element[], w: Writing, pound?: string): Model.Patte
       case TYPE.argument: {
         checkName(el.value);
         const dir = (el as { dir?: Mf2Function['dir'] }).dir;
+        // Declared a number to select on, a plain `{$n}` would format as one: the value as given is `:string`.
+        const asText = dir !== undefined || w.numeric.has(el.value);
         out.push({
           type: 'expression',
           arg: variable(el.value),
-          ...(dir && { functionRef: written({ name: 'string', options: {}, dir }) }),
+          ...(asText && { functionRef: written({ name: 'string', options: {}, dir }) }),
         });
         break;
       }
       case TYPE.number: {
         checkName(el.value);
         const fn = numberFunction(el);
-        const declared = w.numeric.has(el.value) && fn.name === 'number' && fn.options === undefined;
+        const declared = w.numeric.get(el.value) === formatting(fn);
+        // Under a selector's declaration a function inherits its `select`, so it isn't written again.
+        const { select: _, ...rest } = fn.options ?? {};
+        const own = w.numeric.has(el.value) && fn.options?.select !== undefined ? { ...fn, options: rest } : fn;
+        if (own.options !== undefined && Object.keys(own.options).length === 0) delete own.options;
         out.push(
-          declared ? { type: 'expression', arg: variable(el.value) } : { type: 'expression', arg: variable(el.value), functionRef: fn },
+          declared ? { type: 'expression', arg: variable(el.value) } : { type: 'expression', arg: variable(el.value), functionRef: own },
         );
         break;
       }
@@ -1001,6 +1016,12 @@ function functionRef(name: string, options: Record<string, string> = {}, args: R
   ];
   if (entries.length === 0) return { type: 'function', name };
   return { type: 'function', name, options: Object.fromEntries(entries) };
+}
+
+/** A function as it formats: `select` only picks a variant. */
+function formatting(fn: Model.FunctionRef): string {
+  const { select: _, ...options } = fn.options ?? {};
+  return JSON.stringify([fn.name, options]);
 }
 
 function written(fn: Mf2Function): Model.FunctionRef {

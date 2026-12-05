@@ -13,7 +13,7 @@ import type { Mf2DateSkeleton, Mf2Function, Mf2NumberSkeleton } from './mf2.ts';
 type Element = MessageFormatElement;
 
 export function toMf1(ast: Element[]): string {
-  return print(native(ast, undefined), false);
+  return print(native(ast, undefined), false, true);
 }
 
 const CATEGORY_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
@@ -22,7 +22,7 @@ const CATEGORY_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
  * Printed as a person would write it: `{n, plural, =0 {…} one {…} other {…}}`, exact arms first and
  * `other` last. (formatjs's printer packs and reorders arms.)
  */
-function print(elements: Element[], inPlural: boolean): string {
+function print(elements: Element[], inPlural: boolean, top = false): string {
   return elements
     .map((el, i) => {
       const said = entryOf(el);
@@ -35,7 +35,8 @@ function print(elements: Element[], inPlural: boolean): string {
       }
       switch (el.type) {
         case TYPE.literal:
-          return escape(el.value, inPlural, elements[i + 1] === undefined);
+          // Only the message's own end has nothing after it: an arm's or a tag's is followed by its `}` or `</`.
+          return escape(el.value, inPlural, top && elements[i + 1] === undefined);
         case TYPE.argument:
           return `{${el.value}}`;
         case TYPE.number:
@@ -74,18 +75,29 @@ function print(elements: Element[], inPlural: boolean): string {
 }
 
 /**
- * Literal text, quoted where ICU would read it as syntax. An apostrophe starts a quote only before a
- * special character, so one before ordinary text (`don't`) stays single.
+ * Literal text, quoted where ICU would read it as syntax. A run of special characters is one quote, as two
+ * quotes side by side would read as an apostrophe between them. An apostrophe starts a quote only
+ * before a special character or `>`, so one before ordinary text (`don't`) stays single.
  */
-function escape(text: string, inPlural: boolean, last: boolean): string {
+export function escape(text: string, inPlural: boolean, last: boolean): string {
   const special = (c: string | undefined) => c === '{' || c === '}' || c === '<' || (inPlural && c === '#');
   let out = '';
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!;
-    if (special(c)) out += `'${c}'`;
+    if (special(c)) {
+      // Apostrophes inside the quote are written double, so the run goes on past them.
+      let run = '';
+      for (; i < text.length && (special(text[i]) || text[i] === "'"); i++) run += text[i] === "'" ? "''" : text[i];
+      out += `'${run}'`;
+      i--;
+    }
     // Before the next placeholder or tag, a trailing apostrophe would quote its brace.
-    else if (c === "'") out += special(text[i + 1]) || text[i + 1] === "'" || (!last && i === text.length - 1) ? "''" : "'";
-    else out += c;
+    else if (c === "'") {
+      const next = text[i + 1];
+      out += special(next) || next === '>' || next === "'" || (!last && next === undefined) ? "''" : "'";
+    } else {
+      out += c;
+    }
   }
   return out;
 }
@@ -213,12 +225,13 @@ function numberSkeleton(o: Record<string, unknown>): string | undefined {
   return tokens.length > 0 ? tokens.join(' ') : undefined;
 }
 
-/** MF2 date and time functions as the MF1 named style they were mapped from (see `dateFunction` in mf2.ts). */
-const NAMED: Record<string, readonly [TYPE.date | TYPE.time, string]> = {
-  'date length=short': [TYPE.date, 'short'],
-  date: [TYPE.date, 'medium'],
-  'date length=long': [TYPE.date, 'long'],
-  'date fields=year-month-day-weekday length=long': [TYPE.date, 'full'],
+/**
+ * MF2 date and time functions as the MF1 style that formats alike (see `dateFunction` in mf2.ts). `:date length=short`
+ * is numeric year, month and day, which MF1 says with no style. MF1's named date styles are `Intl`'s `dateStyle`, which
+ * `:date` matches only in some locales, so another date is written as its skeleton; a time has no skeleton here.
+ */
+const NAMED: Record<string, readonly [TYPE.date | TYPE.time, string | null]> = {
+  'date length=short': [TYPE.date, null],
   time: [TYPE.time, 'short'],
   'time precision=second': [TYPE.time, 'medium'],
   'time precision=second timeZoneStyle=short': [TYPE.time, 'long'],

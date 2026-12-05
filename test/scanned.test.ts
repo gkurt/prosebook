@@ -53,7 +53,7 @@ describe('text in code as entries', () => {
   test('a template says its holes as placeholders, and literal syntax is escaped', () => {
     expect(messageOf('Hello ${user.name}, you have ${count} {new} items').text).toBe("Hello {name}, you have {count} '{'new'}' items");
     expect([...messageOf('${a.x} and ${b.x}').args.keys()]).toEqual(['x', 'x2']);
-    expect(messageOf("It's <b>").text).toBe("It''s '<'b>");
+    expect(messageOf("It's <b>").text).toBe("It's '<'b>");
   });
 
   test('a hole is named for the value it shows, past the calls that format it', () => {

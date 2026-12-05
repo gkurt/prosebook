@@ -11,6 +11,7 @@ import type { Message } from './catalog.ts';
 import type { ResolvedConfig } from './config.ts';
 import { parseMessage, TYPE, type MessageFormatElement } from './icu.ts';
 import { lint, type Finding, type Verdict } from './lint.ts';
+import { escape } from './mf1.ts';
 import { isText, pickOf, scan, unscanned, unwrapped, whereOf, type Hardcoded, type Node } from './scan.ts';
 
 /** A template's `${…}`, read as a placeholder named for the value it shows, so `${user.name}` says `{name}`. */
@@ -199,8 +200,12 @@ function countOf(test: Node): { of: Node; oneFirst: boolean } | undefined {
   return undefined;
 }
 
-/** Text written literally in an ICU message, apostrophes doubled where ICU would read them as quotes, and in a plural's arm `#`. */
-const escaped = (text: string, inPlural = false) => text.replace(/'/g, "''").replace(inPlural ? /[{}<#]/g : /[{}<]/g, (c) => `'${c}'`);
+/**
+ * Text written literally in an ICU message, as the MF1 writer writes it: syntax quoted, and in a plural's arm `#`, and an
+ * apostrophe doubled only where ICU would read it as a quote, so `don't` is written as read and a fix finds its words. A
+ * placeholder may follow, so one at the end is doubled.
+ */
+const escaped = (text: string, inPlural = false) => escape(text, inPlural, false);
 
 /** A role guessed from where text stands: the kind and surface an entry would name. */
 interface Role {

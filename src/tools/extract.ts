@@ -87,6 +87,11 @@ export interface ExtractPlan {
 
 const MODULE = 'prosebook/react';
 const LETTER = /\p{L}/u;
+/**
+ * Whitespace as JSX collapses it: spaces, tabs and line breaks, not a no-break space (`&nbsp;`), which renders as
+ * written, so it stays in the message.
+ */
+const trimJsx = (s: string) => s.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
 
 /** Elements whose text has an obvious kind and surface. */
 const ROLES: Record<string, [kind: string, surface: string]> = {
@@ -559,7 +564,17 @@ function planFile(path: string, ctx: Context): FilePlan {
       const call = server ? serverCall(fn!, 't', literal.start) : undefined;
       if (server && call === undefined) continue;
       const { key, reused } = entryFor(message, {}, role, where(parentName));
-      const replacement = call === undefined ? `<Text id=${JSON.stringify(key)} />` : `${call}(${JSON.stringify(key)})`;
+      // The literal's spaces at either end render beside the message, as they did around its words.
+      const lead = /^\s*/.exec(text)![0];
+      const trail = /\s*$/.exec(text)![0];
+      const space = (s: string) => (s === '' ? '' : `{${JSON.stringify(s)}}`);
+      const read = call === undefined ? `<Text id=${JSON.stringify(key)} />` : `${call}(${JSON.stringify(key)})`;
+      const replacement =
+        lead === '' && trail === ''
+          ? read
+          : call === undefined
+            ? `<>${space(lead)}${read}${space(trail)}</>`
+            : `(${JSON.stringify(lead)} + ${read} + ${JSON.stringify(trail)})`;
       plan.edits.push({ start: literal.start, end: literal.end, text: replacement });
       plan.extractions.push({ file, ...position(literal.start), key, message, reused, where: 'text', replacement });
       if (call === undefined) needText = true;
@@ -584,8 +599,8 @@ function planFile(path: string, ctx: Context): FilePlan {
     // and `{' '}`, which is how a space is written before a line break.
     // A slot at either end is layout too, an icon before a label: only one between words is the sentence's.
     const blank = (n: Node) =>
-      (n.type === 'JSXText' && jsxText(n.value as string).trim() === '') ||
-      (n.type === 'JSXExpressionContainer' && literalText(n.expression as Node)?.trim() === '') ||
+      (n.type === 'JSXText' && trimJsx(jsxText(n.value as string)) === '') ||
+      (n.type === 'JSXExpressionContainer' && trimJsx(literalText(n.expression as Node) ?? '.') === '') ||
       isSlot(n);
     const from = run.findIndex((n) => !blank(n));
     if (from === -1) return;
@@ -676,9 +691,9 @@ function planFile(path: string, ctx: Context): FilePlan {
       // `{n} {n === 1 ? 'file' : 'files'}` counts in one plural: `# file`, `# files`.
       .replace(/\{(\w+), number\} \{\1, plural, one \{([^{}]*)\} other \{([^{}]*)\}\}/g, '{$1, plural, one {# $2} other {# $3}}');
     // JSX text's own spaces at the ends stay in the code (below); a literal's go beside the <Text>.
-    const lead = first.type === 'JSXText' ? '' : /^\s*/.exec(joined)![0];
-    const trail = last.type === 'JSXText' ? '' : /\s*$/.exec(joined)![0];
-    let message = joined.trim();
+    const lead = first.type === 'JSXText' ? '' : /^[ \t\r\n]*/.exec(joined)![0];
+    const trail = last.type === 'JSXText' ? '' : /[ \t\r\n]*$/.exec(joined)![0];
+    let message = trimJsx(joined);
     // A run of spaces, placeholders and punctuation is layout, not words: `{children}` beside an icon.
     const words = message.replace(/\{[^}]*\}|<\/?[\w-]+>|'[{}<]'/g, '');
     if (!LETTER.test(words)) return;

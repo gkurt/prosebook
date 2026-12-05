@@ -698,12 +698,15 @@ export const CORE_RULES = {
         const found = [...v.matchAll(PATH_SEPARATORS)];
         // One slash between two words is as often "or" as a path; two make a path.
         const slashes = found.filter((m) => m[3] !== undefined).length;
+        // Each separator as written is one report, whose fix reaches every place it stands, so one fix spaces them all.
+        const said = new Map<string, Report>();
         for (const m of found) {
           const separator = m[1] ?? m[2] ?? m[3];
           if (separator === use || (m[3] !== undefined && slashes < 2)) continue;
           if (found.length === 1 && !/^\p{Lu}/u.test(v.slice(m.index + m[0].length))) continue;
-          return [{ message: `a path is written with a spaced ${use}`, match: m[0], fix: ` ${use} ` }];
+          said.set(m[0], { message: `a path is written with a spaced ${use}`, match: m[0], fix: ` ${use} ` });
         }
+        if (said.size > 0) return [...said.values()];
       }
       return [];
     },
@@ -712,12 +715,15 @@ export const CORE_RULES = {
     description: '`could not`, `is not` and `cannot` are written as contractions.',
     check: ({ text }) =>
       CONTRACTIONS.flatMap(([pattern, short]) => {
-        const found = text.variants.map((v) => pattern.exec(v)).find((f) => f !== null);
-        if (found === undefined || found === null) return [];
-        const contracted = short === "n't" ? `${found[1]}n't` : short;
-        // Shouted stays shouted: `DO NOT` is `DON'T`.
-        const fix = found[0] === found[0].toUpperCase() ? contracted.toUpperCase() : contracted;
-        return [{ message: `"${found[0]}" is written as a contraction (${short})`, match: found[0], fix }];
+        // Each phrase is one report, whose fix reaches every place it stands in any case, so one fix makes them all.
+        const said = new Map<string, Report>();
+        for (const found of text.variants.flatMap((v) => [...v.matchAll(new RegExp(pattern.source, 'gi'))])) {
+          if (said.has(found[0].toLowerCase())) continue;
+          // Lower case, which each place's case is put on (`inCaseOf`): `Do not` is `Don't`, `DO NOT` `DON'T`.
+          const fix = short === "n't" ? `${found[1]!.toLowerCase()}n't` : short;
+          said.set(found[0].toLowerCase(), { message: `"${found[0]}" is written as a contraction (${short})`, match: found[0], fix });
+        }
+        return [...said.values()];
       }),
   },
   ellipsis: {

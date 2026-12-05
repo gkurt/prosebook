@@ -15,6 +15,7 @@ bun install     # again, so the examples link the prosebook bin from dist/cli.js
 
 ```bash
 bun run test        # all tests, against the source
+PROPERTY_RUNS=2000 PROPERTY_SEED=random bun run test test/properties  # the property tests, longer and with a new seed
 bun typecheck       # TypeScript 7 over src and test
 bun run cli <cmd>   # the CLI from source: bun run cli generate --root examples/vite
 bun run docs        # the README, API.md, CONTRIBUTING.md and AGENTS.md held to the writing rules

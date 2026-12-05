@@ -297,11 +297,15 @@ describe('as the spec renders', () => {
     expect([shown(integer, { n: 1.4 }), shown(integer, { n: 1.6 })]).toEqual(['exactly one', '2']);
   });
 
-  test('a selector is written back with its function', () => {
+  test('a selector is written back with its function, and a placeholder formatting as it does bare, as written', () => {
     const back = (message: string) => toMf2(parseMf2(message, 'en'), 'en');
-    expect(back('.input {$n :number minimumFractionDigits=1}\n.match $n\none {{{$n} mile}}\n* {{{$n} miles}}')).toBe(
-      '.input {$n :number minimumFractionDigits=1}\n.match $n\none {{{$n :number minimumFractionDigits=1} mile}}\n* {{{$n :number minimumFractionDigits=1} miles}}',
-    );
+    const miles = '.input {$n :number minimumFractionDigits=1}\n.match $n\none {{{$n} mile}}\n* {{{$n} miles}}';
+    expect(back(miles)).toBe(miles);
+    const place = '.input {$n :number select=ordinal}\n.match $n\none {{{$n}st}}\n* {{{$n}th}}';
+    expect(back(place)).toBe(place);
+    // A placeholder formatting otherwise spells its function out.
+    const exact = '.input {$n :number minimumFractionDigits=1}\n.match $n\none {{{$n :integer} mile}}\n* {{{$n} miles}}';
+    expect(back(exact)).toBe(exact);
     expect(back('.input {$n :number select=exact}\n.match $n\n1 {{one}}\n* {{other}}')).toBe(
       '.input {$n :number select=exact}\n.match $n\n1 {{one}}\n* {{other}}',
     );
@@ -406,7 +410,9 @@ describe('writing MessageFormat 2', () => {
     );
     expect(
       mf1('{$n :number minimumFractionDigits=2 maximumFractionDigits=2} {$p :percent} {$d :date length=long} {$m :date fields=month-day}'),
-    ).toBe('{n, number, ::.00} {p, number, percent} {d, date, long} {m, date, ::MMMd}');
+    ).toBe('{n, number, ::.00} {p, number, percent} {d, date, ::yMMMMd} {m, date, ::MMMd}');
+    // MF1's named date styles are `Intl`'s dateStyle, which `:date` matches only in some locales; a bare date is exact.
+    expect(mf1('{$d :date length=short} {$t :time}')).toBe('{d, date} {t, time, short}');
     expect(() => mf1('{$n :number useGrouping=min2}')).toThrow('formats in a way no MF1 skeleton says');
   });
 });
@@ -441,7 +447,8 @@ describe('prosebook migrate', () => {
 
     const back = planMigrate(two, 1);
     expect(back.blocked).toEqual([]);
-    expect(back.changed.map((c) => [c.key, c.locale])).toEqual([['app.last-visit', 'de']]);
+    // Back from MF2, a date is the skeleton `:date` formats as, so the trip changes nothing more.
+    expect(back.changed).toEqual([]);
   });
 
   test('quoting survives the trip both ways', () => {

@@ -96,6 +96,12 @@ export function fixed({ groups }: Place, match: string | RegExp, fix: string): s
   return fix.replace(/\$(&|\d)/g, (_, group: string) => (group === '&' ? groups[0]! : (groups[Number(group)] ?? '')));
 }
 
-/** A fix in the case of what it replaces: "Colour" becomes "Color". */
-const inCaseOf = (found: string, fix: string) =>
-  /^\p{Lu}/u.test(found) && /^\p{Ll}/u.test(fix) ? fix.charAt(0).toUpperCase() + fix.slice(1) : fix;
+/**
+ * A fix in the case of what it replaces: "Colour" becomes "Color", and shouted text stays shouted, "DO NOT" becoming
+ * "DON'T". An abbreviation of two letters, "OK", isn't shouting.
+ */
+function inCaseOf(found: string, fix: string): string {
+  if ((found.match(/\p{L}/gu) ?? []).length >= 3 && found === found.toUpperCase() && found !== found.toLowerCase())
+    return fix.toUpperCase();
+  return /^\p{Lu}/u.test(found) && /^\p{Ll}/u.test(fix) ? fix.charAt(0).toUpperCase() + fix.slice(1) : fix;
+}

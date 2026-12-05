@@ -88,7 +88,7 @@ describe("a doc's prose", () => {
 
   test('code spans and URLs are placeholders, the same one twice one placeholder', () => {
     const { text, args } = docMessageOf("Run `a` or `b`, then `a`, at https://x.dev. It's {done}.");
-    expect(text).toBe("Run {code} or {code2}, then {code}, at {link}. It''s '{'done'}'.");
+    expect(text).toBe("Run {code} or {code2}, then {code}, at {link}. It's '{'done'}'.");
     expect([...args.keys()]).toEqual(['code', 'code2', 'link']);
   });
 
