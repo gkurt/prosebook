@@ -3,7 +3,7 @@
  * The `prosebook` command. Each subcommand is a function of the resolved config; `check` runs the
  * ones CI needs in one go.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -129,6 +129,7 @@ Options:
   --format <xliff|json>   With export: the file's format (XLIFF by default on stdout)
   --format <markdown>     With diff: Markdown, for a pull request's comment
   -h, --help              Show this help
+  -v, --version           Show the version
 `;
 
 const SARIF_COMMANDS = ['lint', 'scan', 'status', 'judge', 'check'];
@@ -140,17 +141,23 @@ const UNSET_COMMANDS = ['lint', 'scan'];
  * read but the text in its code, so they read that, under the strict rules, and say so: one command
  * says what prosebook makes of a codebase before anything is installed or written.
  */
-async function configAt(root: string, command: string): Promise<ResolvedConfig> {
+async function configAt(root: string, command: string, docs: boolean): Promise<ResolvedConfig> {
   const loaded = await loadConfig(root);
   const setUp = loaded.inCode || existsSync(loaded.catalog) || CONFIG_FILES.some((f) => existsSync(join(root, f)));
   if (setUp || !UNSET_COMMANDS.includes(command)) return loaded;
+  unset = true;
   err(
-    'prosebook: no config and no catalog here, so the text in the code is read, under the strict rules. `prosebook init` starts a catalog, and a config with `catalog: false` keeps the text in the code.\n',
+    docs
+      ? 'prosebook: no config and no catalog here, so the docs are read under the strict rules. A config with `catalog: false` and `docs` keeps them read so, and lets `prosebook approve` pass text as written.\n'
+      : 'prosebook: no config and no catalog here, so the text in the code is read, under the strict rules. `prosebook init` starts a catalog, and a config with `catalog: false` keeps the text in the code.\n',
   );
   // A project with no `src` keeps its code somewhere under its root.
   const dirs = [existsSync(join(root, 'src')) ? 'src' : '.'];
   return loadConfig(root, { catalog: false, lint: { extends: 'strict' }, scan: { dirs } });
 }
+/** Whether `configAt` read a project with no config and no catalog, where `approve` has no lock to write to. */
+let unset = false;
+
 /** The commands with nothing to do under `catalog: false`: `lint`, `judge`, `approve`, `scan` and `check` read the text in code. */
 const CATALOG_COMMANDS = [
   'generate',
@@ -215,38 +222,70 @@ function docsConfig(config: ResolvedConfig, command: string, rest: string[]): Re
 let out = (s = '') => process.stdout.write(`${s}\n`);
 const err = (s = '') => process.stderr.write(`${s}\n`);
 
+/** The options only some commands read, each refused elsewhere rather than passed by unread. */
+const OPTION_COMMANDS = { rule: ['approve'], locale: ['approve'], kind: ['find'], surface: ['find'], area: ['extract'] };
+
+/** The arguments, or undefined once a line says what's wrong with them: Node's own error is a stack trace. */
+function argsOf(argv: string[]) {
+  try {
+    return parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: OPTIONS,
+    });
+  } catch (e) {
+    if (!(e instanceof TypeError) || !String((e as { code?: unknown }).code).startsWith('ERR_PARSE_ARGS')) throw e;
+    err(`prosebook: ${e.message.split('. ')[0]}: prosebook --help lists the options`);
+    return undefined;
+  }
+}
+
 async function main(argv: string[]): Promise<number> {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    allowPositionals: true,
-    options: {
-      root: { type: 'string' },
-      check: { type: 'boolean' },
-      watch: { type: 'boolean' },
-      strict: { type: 'boolean' },
-      verbose: { type: 'boolean' },
-      all: { type: 'boolean' },
-      write: { type: 'boolean' },
-      fix: { type: 'boolean' },
-      unsafe: { type: 'boolean' },
-      lint: { type: 'boolean' },
-      prompt: { type: 'boolean' },
-      area: { type: 'string' },
-      locale: { type: 'string' },
-      rule: { type: 'string' },
-      kind: { type: 'string' },
-      surface: { type: 'string' },
-      format: { type: 'string' },
-      docs: { type: 'boolean' },
-      'no-install': { type: 'boolean' },
-      help: { type: 'boolean', short: 'h' },
-    },
-  });
+  const args = argsOf(argv);
+  if (args === undefined) return 1;
+  const { values, positionals } = args;
+  if (values.version === true) {
+    out(tool().version);
+    return 0;
+  }
   const [command, ...rest] = positionals;
   if (values.help || command === undefined) {
     out(HELP);
     return 0;
   }
+  for (const [option, commands] of Object.entries(OPTION_COMMANDS)) {
+    if (values[option as keyof typeof OPTION_COMMANDS] === undefined || commands.includes(command)) continue;
+    err(`prosebook: ${command} takes no --${option}, which only ${commands.join(', ')} reads`);
+    return 1;
+  }
+  return run(command, rest, values);
+}
+
+const OPTIONS = {
+  root: { type: 'string' },
+  check: { type: 'boolean' },
+  watch: { type: 'boolean' },
+  strict: { type: 'boolean' },
+  verbose: { type: 'boolean' },
+  all: { type: 'boolean' },
+  write: { type: 'boolean' },
+  fix: { type: 'boolean' },
+  unsafe: { type: 'boolean' },
+  lint: { type: 'boolean' },
+  prompt: { type: 'boolean' },
+  area: { type: 'string' },
+  locale: { type: 'string' },
+  rule: { type: 'string' },
+  kind: { type: 'string' },
+  surface: { type: 'string' },
+  format: { type: 'string' },
+  docs: { type: 'boolean' },
+  'no-install': { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+  version: { type: 'boolean', short: 'v' },
+} as const;
+
+async function run(command: string, rest: string[], values: NonNullable<ReturnType<typeof argsOf>>['values']): Promise<number> {
   if (command === 'export') {
     if (values.format !== undefined && EXCHANGE_FORMATS[values.format] === undefined) {
       err(`prosebook: export writes xliff or json, not "${values.format}"`);
@@ -271,7 +310,7 @@ async function main(argv: string[]): Promise<number> {
   }
   const root = values.root ?? process.cwd();
   if (command === 'init') return init(root, values['no-install'] !== true);
-  const loaded = await configAt(root, command);
+  const loaded = await configAt(root, command, values.docs === true);
   if (loaded.inCode && CATALOG_COMMANDS.includes(command)) {
     err(`prosebook: ${command} reads the catalog, and catalog is false in the config: set catalog to a folder to use it`);
     return 1;
@@ -324,14 +363,17 @@ async function main(argv: string[]): Promise<number> {
         return runApprove(config, rest, values.all === true, values.locale, values.rule, docs);
       case 'check': {
         if (config.inCode) {
-          const linted = runLint(config, report);
-          code = checkUnjudged(config) || linted !== 0 ? 1 : 0;
+          code = failedSteps({ lint: runLint(config, report) !== 0, judge: checkUnjudged(config) });
           break;
         }
-        const results = [runGenerate(config, true, report), runLint(config, report), runStatus(config, true, false, report)];
+        const steps = {
+          'generate --check': runGenerate(config, true, report) !== 0,
+          lint: runLint(config, report) !== 0,
+          'status --strict': runStatus(config, true, false, report) !== 0,
+        };
         runUnseen(config, 'warning', report);
         runTestText(config, loadCatalog(config, undefined, { partial: true }), 'warning', false, report);
-        code = checkUnjudged(config) || results.some((r) => r !== 0) ? 1 : 0;
+        code = failedSteps({ ...steps, judge: checkUnjudged(config) });
         break;
       }
       default:
@@ -351,6 +393,14 @@ async function main(argv: string[]): Promise<number> {
   }
   if (report !== undefined) process.stdout.write(`${JSON.stringify(report.toJSON(config.root, tool()), null, 2)}\n`);
   return code;
+}
+
+/** `check`'s exit code, its last line naming the steps that failed, as their own output can scroll far above. */
+function failedSteps(steps: Record<string, boolean>): number {
+  const failed = Object.keys(steps).filter((step) => steps[step]);
+  if (failed.length === 0) return 0;
+  err(`\ncheck failed on ${failed.join(', ')}: each says why above`);
+  return 1;
 }
 
 function tool() {
@@ -489,7 +539,7 @@ function runLint(config: ResolvedConfig, report?: SarifReport, fix = false, unsa
     const passes = read.length === 1 ? 'passes' : 'pass';
     if (findings.length === 0)
       out(`prosebook: ${plural(read.length, 'string')} in the ${docs ? 'docs' : 'code'} ${passes} the writing rules`);
-    else sayTotals(findings, messages, SCANNED_HINT, docs ? ' in the docs' : '');
+    else sayTotals(findings, messages, unset ? UNSET_HINT : SCANNED_HINT, docs ? ' in the docs' : '');
     return errors > 0 ? 1 : 0;
   }
   let { catalog } = rendered(config, report);
@@ -587,6 +637,9 @@ function sarifFindings(
 
 const SCANNED_HINT =
   'Fix the string, mark it `prosebook-allow <rule>: <why>` where the rule is wrong about it, or run `prosebook approve <file>:<line>` to pass it as written until it changes.';
+/** With no config, `approve` has no lock to write: the config comes first. */
+const UNSET_HINT =
+  'Fix the string, or mark it `prosebook-allow <rule>: <why>` where the rule is wrong about it. To pass strings as written with `prosebook approve <file>:<line>`, add a prosebook.config.ts with `catalog: false` first.';
 
 /** Words `sentence-case` finds capitalized this many times or more are likely names. */
 const NAME_AT = 3;
@@ -607,13 +660,15 @@ function sayTotals(findings: readonly Finding[], messages: readonly Message[], h
     err(`By rule: ${counts.map(([rule, n]) => `${rule} ${n}`).join(', ')}.`);
   }
   if (errors === 0) err("Warnings alone exit 0: to fail CI on a rule, set it to 'error' under lint.rules, or extend 'strict'.");
-  const named = new Map<string, number>();
+  // Counted by string: text in code is found at every place it stands.
+  const named = new Map<string, Set<string>>();
   for (const f of findings) {
     const word = f.rule === 'sentence-case' ? /^"([^"]+)" is capitalized/.exec(f.message)?.[1] : undefined;
-    if (word !== undefined) named.set(word, (named.get(word) ?? 0) + 1);
+    if (word !== undefined) named.set(word, (named.get(word) ?? new Set()).add(f.key));
   }
   const lower = new Set(messages.flatMap((m) => m.text.match(/(?<![\p{L}\p{N}])\p{Ll}[\p{L}\p{N}]*/gu) ?? []));
   const names = [...named]
+    .map(([w, keys]) => [w, keys.size] as const)
     .filter(([w, n]) => n >= NAME_AT && !lower.has(w.toLowerCase()))
     .sort(([a, m], [b, n]) => (n === m ? (a < b ? -1 : 1) : n - m));
   if (names.length > 0) {
@@ -1465,8 +1520,15 @@ function runUnseen(config: ResolvedConfig, level: 'error' | 'warning', report?: 
   return unseen.length;
 }
 
+const JSX_FILE = /\.[jt]sx$/;
+
 async function runExtract(config: ResolvedConfig, paths: string[], write: boolean, area: string | undefined): Promise<number> {
   const targets = paths.length > 0 ? paths.map((p) => resolve(config.root, p)) : config.scan.dirs;
+  for (const target of targets) {
+    if (JSX_FILE.test(target) || !existsSync(target) || !statSync(target).isFile()) continue;
+    const named = relative(config.root, target).replaceAll('\\', '/');
+    err(`warn  ${named}: extract reads JSX, in .tsx and .jsx files, so this one is left as it is: move its text into the catalog by hand`);
+  }
   const plan = await planExtract(config, sourceFiles(targets, ['.tsx', '.jsx'], [config.out]), { area });
   const extractions = plan.files.flatMap((f) => f.extractions);
   for (const x of extractions) {
@@ -1580,9 +1642,12 @@ async function init(root: string, install: boolean): Promise<number> {
     out('created copy/catalog/app.yaml');
   }
   await setUp(root, { install, log: out });
-  out('\nNext: write the first entries in copy/catalog/app.yaml (its comments show how), or move the');
-  out('text already in your JSX there with `prosebook extract`, then `prosebook generate` and');
-  out(`\`createCopy(catalog)\` from the generated ${relative(root, (await loadConfig(root)).out).replaceAll('\\', '/')}.`);
+  const config = await loadConfig(root);
+  // extract reads JSX alone: a Vue, Svelte or Astro app's text moves by hand.
+  const jsx = sourceFiles(config.scan.dirs, ['.tsx', '.jsx'], [config.out]).length > 0;
+  out('\nNext: write the first entries in copy/catalog/app.yaml (its comments show how)');
+  if (jsx) out('or move the text already in your JSX there with `prosebook extract`,');
+  out(`then \`prosebook generate\` and \`createCopy(catalog)\` from the generated ${relative(root, config.out).replaceAll('\\', '/')}.`);
   return 0;
 }
 

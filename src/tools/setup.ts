@@ -61,7 +61,8 @@ const INTEGRATIONS: Record<Exclude<Bundler, 'bun'>, Integration> = {
   vite: {
     files: extensions('vite.config'),
     entry: { imports: [['{ prosebook }', 'prosebook/vite']], list: 'plugins', value: 'prosebook()', last: true },
-    snippet: "import { prosebook } from 'prosebook/vite';\n\nexport default defineConfig({ plugins: [react(), prosebook()] });",
+    snippet:
+      "import { prosebook } from 'prosebook/vite';\n\nexport default defineConfig({ plugins: [/* your framework's plugin, */ prosebook()] });",
   },
   rspack: {
     files: extensions('rspack.config'),
@@ -100,7 +101,9 @@ const runIn = (command: string, cwd: string) => spawnSync(command, { cwd, stdio:
 export async function setUp(root: string, { install = true, log, run = runIn }: SetupOptions): Promise<void> {
   const project = projectOf(root);
   if (project === undefined) {
-    log('prosebook: no package.json here or above, so no bundler to add prosebook to: see API.md#bundlers');
+    log(
+      'prosebook: no package.json here or above, so no bundler to add prosebook to: see https://github.com/gkurt/prosebook/blob/main/API.md#integrations',
+    );
     return;
   }
 
@@ -120,11 +123,15 @@ export async function setUp(root: string, { install = true, log, run = runIn }: 
 
   const bundler = bundlerOf(project);
   if (bundler === undefined) {
-    log('prosebook: no bundler it knows in package.json (Vite, Next.js, Astro, webpack, Rspack, Metro, Bun): see API.md#bundlers');
+    log(
+      'prosebook: no bundler it knows in package.json (Vite, Next.js, Astro, webpack, Rspack, Metro, Bun): see https://github.com/gkurt/prosebook/blob/main/API.md#integrations',
+    );
     return;
   }
   if (bundler === 'bun') {
-    log(`prosebook: add the Bun plugin, and the inspector's routes, as API.md#bun says:\n\n${BUN_SNIPPET}\n`);
+    log(
+      `prosebook: add the Bun plugin, and the inspector's routes, as https://github.com/gkurt/prosebook/blob/main/API.md#bun says:\n\n${BUN_SNIPPET}\n`,
+    );
     return;
   }
   const integration = INTEGRATIONS[bundler];

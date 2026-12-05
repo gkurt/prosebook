@@ -391,6 +391,7 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   server build after it loads the index with them as its catalog's `areaFiles`.
   `src/cli.ts`: the `prosebook` command. `configAt` gives `lint` and `scan` a project with no config file and no
   catalog as its text in code, strict, from `src` or its root, and says so: what `npx prosebook lint` runs anywhere.
+  `argsOf` says a bad option in a line, and `OPTION_COMMANDS` refuses an option where its command doesn't read it.
 - `src/next.ts`: `withProsebook`, the Next config wrapped. Generates and watches in the dev phase only, renders
   in the build phase, and hands Turbopack rules for the generated modules, matched by file name then by the
   path's end (Turbopack's root may be the monorepo's). `loader.ts` is the loader those rules name

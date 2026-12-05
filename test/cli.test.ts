@@ -106,6 +106,48 @@ test('init in a project with no src scans from its root and generates beside the
   expect(cli(root, 'generate').code).toBe(0);
   expect(existsSync(join(root, 'src'))).toBe(false);
   expect(cli(root, 'scan').stderr).toContain('app/page.tsx:1:26 hardcoded text "Welcome back"');
+  expect(init.stdout).toContain('`prosebook extract`');
+});
+
+test('init offers extract only where there is JSX, which extract alone reads, and says a file it leaves as it is', () => {
+  const root = join(fixture({}).root, 'vue');
+  mkdirSync(join(root, 'src'), { recursive: true });
+  writeFileSync(join(root, 'src', 'App.vue'), '<template><h1>Welcome back</h1></template>\n');
+  const init = cli(root, 'init', '--no-install');
+  expect(init.stdout).not.toContain('prosebook extract');
+  expect(cli(root, 'extract', 'src/App.vue').stderr).toContain(
+    'src/App.vue: extract reads JSX, in .tsx and .jsx files, so this one is left as it is',
+  );
+});
+
+describe('the arguments', () => {
+  const { root } = fixture({ 'copy/catalog/app.yaml': 'app.title:\n  context: The header.\n  en: My app\n' });
+
+  test('an unknown option is said in a line, with no stack', () => {
+    const run = cli(root, 'lint', '--bogus');
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain("prosebook: Unknown option '--bogus': prosebook --help lists the options");
+    expect(run.stderr).not.toContain('    at ');
+  });
+
+  test('--version says the version', () => {
+    const run = cli(root, '--version');
+    expect(run.code).toBe(0);
+    expect(run.stdout.trim()).toBe(JSON.parse(readFileSync(join(import.meta.dir, '..', 'package.json'), 'utf8')).version);
+  });
+
+  test("an option the command doesn't read is refused", () => {
+    const run = cli(root, 'lint', '--rule', 'period');
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain('prosebook: lint takes no --rule, which only approve reads');
+  });
+
+  test('check names the steps that failed', () => {
+    writeFileSync(join(root, 'copy', 'catalog', 'app.yaml'), 'app.title:\n  context: The header.\n  en: My app\n');
+    const run = cli(root, 'check');
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain('check failed on generate --check: each says why above');
+  });
 });
 
 test("scan and check report a read whose key a pruned build can't see", () => {
@@ -199,6 +241,27 @@ describe('a project with no config and no catalog', () => {
     expect(run.stdout).toContain('1 string, which prosebook lint holds to the writing rules; 1 formatted in code');
     expect(cli(root, 'scan', '--strict').code).toBe(1);
     expect(cli(root, 'scan', '--format', 'sarif').stdout).toContain('"ruleId": "formatted-in-code"');
+  });
+
+  test('asks for a config before approve, which has no lock to write without one', () => {
+    const run = cli(bare(), 'lint');
+    expect(run.stderr).toContain('add a prosebook.config.ts with `catalog: false` first');
+    expect(run.stderr).not.toContain('or run `prosebook approve');
+  });
+
+  test("says under --docs that it reads the docs, not the code's text", () => {
+    const { root } = fixture({ 'README.md': '# Setup\n\nRun it once.\n' });
+    rmSync(join(root, 'copy'), { recursive: true });
+    const run = cli(root, 'lint', '--docs', 'README.md');
+    expect(run.stderr).toContain('so the docs are read under the strict rules');
+    expect(run.stderr).not.toContain('the text in the code is read');
+  });
+
+  test('suggests names by the strings they stand in, not their places', () => {
+    const page = 'export const P = () => <a href="/">Back to Home</a>;\n';
+    const { root } = fixture({ 'src/A.tsx': page, 'src/B.tsx': page, 'src/C.tsx': page, 'src/D.tsx': page });
+    rmSync(join(root, 'copy'), { recursive: true });
+    expect(cli(root, 'lint').stderr).not.toContain('properNouns');
   });
 
   test('is read by its config once it has one', () => {

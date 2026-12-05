@@ -1249,7 +1249,7 @@ message is padded to the length a translation is likely to reach. Builds through
 | `import <locale> [file]` | Translations from `todo`'s YAML, a model's reply, XLIFF or JSON (stdin without a file).                                   |
 | `translate [locales]`    | Missing and stale entries translated by the config's `translate.model`, each reply checked as `import` checks one.        |
 | `scan`                   | Hardcoded text, unread keys and unseen reads (`--strict`, `--lint`).                                                      |
-| `extract [paths]`        | Hardcoded JSX text into the catalog (`--write`, `--area`).                                                                |
+| `extract [paths]`        | Hardcoded JSX text into the catalog, from `.tsx` and `.jsx` files (`--write`, `--area`).                                  |
 | `migrate <1\|2>`         | The catalog in ICU MessageFormat or MessageFormat 2 (`--write`).                                                          |
 | `diff [base]`            | The copy changed since a git revision (`--format markdown`).                                                              |
 | `rename <from> <to>`     | A key, or an area, everywhere it's written (`--write`).                                                                   |
@@ -1258,11 +1258,14 @@ message is padded to the length a translation is likely to reach. Builds through
 | `approve [keys]`         | Pass entries as written against the rules they break, until they change ([Judge](#approving)).                            |
 | `check`                  | `generate --check`, `lint` and `status --strict`, for CI, failing on an entry not judged as written.                      |
 
-`--root <dir>` sets the project root. `lint`, `scan`, `status`, `judge` and `check` take `--format sarif`.
+`--root <dir>` sets the project root. `lint`, `scan`, `status`, `judge` and `check` take `--format sarif`. `--version` says
+the version. An option a command doesn't read is refused: `--rule` and `--locale` are `approve`'s, `--kind` and `--surface`
+`find`'s and `--area` `extract`'s. `check` ends naming the steps that failed.
 
 **Before any setup**, `npx prosebook lint` runs in any codebase: with no config file and no catalog, `lint` and `scan` read
 the [text in the code](#without-a-catalog) under the strict rules, from `src`, or the whole project where there is no `src`,
-and write nothing. `scan` also lists the formatting done in code, which `--strict` fails on.
+and write nothing. `scan` also lists the formatting done in code, which `--strict` fails on. `approve` writes the lock,
+so it needs a config first: one with `catalog: false` keeps the text in the code.
 
 **Broken entries** (a message that doesn't parse, a missing field, drifted placeholders) are reported with their fix and left out;
 every command carries on with the rest and fails at the end. An edit, fix or import is refused only for the problems it brings.
