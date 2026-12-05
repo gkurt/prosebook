@@ -201,6 +201,21 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
       shipped.total = shipped.kept = 0;
     },
 
+    // Another plugin may watch the catalog's files as its own, as Tailwind's scanner does every file it reads classes
+    // from, and reload the page as one changes: a watched file is in no module, so nothing else would take it. Taken
+    // first, they are prosebook's, which regenerates from them, and the generated modules update in place.
+    hotUpdate: {
+      order: 'pre',
+      handler({ file, modules }) {
+        const path = normalize(file);
+        const ours =
+          [config.catalog, config.locales].some((dir) => path.startsWith(`${normalize(dir)}/`)) ||
+          path === normalize(config.lock) ||
+          (config.guide !== false && path === normalize(config.guide));
+        return ours ? modules.filter((m) => m.id !== null) : undefined;
+      },
+    },
+
     configureServer(server) {
       const dirs = [normalize(config.catalog), normalize(config.locales)];
       // The config is loaded by this plugin, not imported by Vite's, so Vite doesn't restart for it itself.

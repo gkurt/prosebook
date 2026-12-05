@@ -425,6 +425,53 @@ test("in dev, the index brings the hot hooks and the record of reads to the page
   }
 });
 
+test("in dev, a catalog file another plugin watches is prosebook's, so that plugin doesn't reload the page for it", async () => {
+  const config = fixture({
+    'prosebook.config.mjs': 'export default { require: [] };\n',
+    'copy/catalog/app.yaml': `${SCHEMA_LINE}\napp.a: A\n`,
+    'src/app.css': 'p { color: red }\n',
+    'index.html': '<html><head></head><body></body></html>',
+  });
+  const catalog = join(config.root, 'copy/catalog/app.yaml');
+  const lock = join(config.root, 'copy/lock.json');
+  // As `@tailwindcss/vite` does: each file it scans is watched by the CSS, and a change to one no module holds reloads.
+  const seen: number[] = [];
+  const scanner: Plugin = {
+    name: 'scanner',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.endsWith('.css')) return null;
+      this.addWatchFile(catalog);
+      this.addWatchFile(lock);
+      return code;
+    },
+    hotUpdate({ file, modules }) {
+      if (file.endsWith('.yaml') || file.endsWith('lock.json')) seen.push(modules.length);
+    },
+  };
+  const server = await createServer({
+    root: config.root,
+    logLevel: 'silent',
+    configFile: false,
+    server: { port: 0 },
+    plugins: [scanner, prosebook()],
+  });
+  try {
+    await server.listen();
+    await server.transformRequest('/src/app.css');
+    writeFileSync(catalog, `${SCHEMA_LINE}\napp.a: Edited\n`);
+    server.watcher.emit('change', catalog);
+    server.watcher.emit('change', lock);
+    for (let i = 0; i < 100 && seen.length < 2; i++) await Bun.sleep(20);
+    // Once per environment the file is in, and again as the lock is written: never with a module to reload.
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((n) => n > 0)).toEqual([]);
+    expect(readFileSync(join(config.root, 'src/copy/en.ts'), 'utf8')).toContain('Edited');
+  } finally {
+    await server.close();
+  }
+});
+
 test('in dev, an edit to the config file restarts the server, and later catalog edits generate with the new config', async () => {
   const config = fixture({
     'prosebook.config.mjs': 'export default { require: [] };\n',

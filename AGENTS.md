@@ -385,7 +385,9 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   apps that share a catalog. In dev an edit to the config file restarts the server, as Vite does for
   its own, except beside the Astro integration's plugin (`ASTRO_PLUGIN`): `astro.ts` names the files
   to Astro (`addWatchFile`), whose restart does more than Vite's. An edit to the formatters module loads
-  the config again and regenerates, without a restart, in Astro too. In dev it makes the generated modules accept their own updates (the index
+  the config again and regenerates, without a restart, in Astro too. Its `hotUpdate`, ordered first, takes the catalog's files, the lock
+  and the guide from the plugins after it, leaving them only the modules that hold one: `@tailwindcss/vite` watches every
+  file it scans and reloads the page for a change no module holds. In dev it makes the generated modules accept their own updates (the index
   reloads only when the locales change), and the index, in the browser, imports `virtual:prosebook/dev`
   first: the dev hooks, the record of reads and, where the inspector is on, deictic's client, which deictic's
   plugin imports only from JSX modules (a Vue or Svelte page has none), there before any copy, in frameworks that write

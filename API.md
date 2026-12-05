@@ -46,6 +46,8 @@ export default defineConfig({ plugins: [react(), prosebook()] });
 ```
 
 Generates on start and on every catalog edit; the page shows the new text without reloading, in the locale and state it was in.
+A plugin watching the catalog's files too, as Tailwind's scanner watches every file it reads classes from, reloads
+nothing for them: prosebook takes the catalog, the lock and the writing guide first.
 TanStack Start, React Router and other frameworks built on Vite take the plugin as it is.
 
 Several apps sharing one catalog each point at its folder, so every app reads the same files:
