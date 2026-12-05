@@ -1790,7 +1790,8 @@ profile.hi-read-the-terms:
 - `kind` and `surface` come from the element (`<button>` an action, `<h2>` a heading).
 - `{n} {n === 1 ? 'file' : 'files'}` becomes one plural. A sentence whose parts code picks stays, with a warning.
 - Placeholders are typed through the project's TypeScript 7: a number becomes `{n, number}`, a `Date` `{when, date, medium}`, a
-  number before a plural noun a plural. Without TypeScript 7, the placeholder's syntax decides the type.
+  number before a plural noun a plural. Without TypeScript 7, the placeholder's syntax decides the type. The rest of
+  prosebook, its types included, takes TypeScript 5 and up.
 - Code-like text, `<code>`, `<pre>`, `<kbd>` and `prosebook-ignore` lines stay.
 - Draft contexts and args are warnings in `generate` and `check` until rewritten.
 

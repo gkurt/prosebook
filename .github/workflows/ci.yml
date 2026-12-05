@@ -18,6 +18,8 @@ jobs:
       - run: bun run build
       # What an app ships, minified and gzipped, against the budgets in the script.
       - run: bun run size
+      # The published types on the oldest TypeScript the peer range takes.
+      - run: bun run types:oldest
       - run: bun check
       # The README, API.md, CONTRIBUTING.md and AGENTS.md, held to the writing rules as the copy is.
       - run: bun run docs

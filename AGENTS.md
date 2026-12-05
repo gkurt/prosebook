@@ -21,6 +21,7 @@ bun run examples:generate     # build, then `prosebook generate` in every exampl
 bun run examples:smoke <name>  # an example's production build, served and checked (after its `build`)
 bun run e2e        # build, then the Vite example's Playwright suite (`bunx playwright install chromium` once)
 bun run size       # the runtime and each binding, minified and gzipped from dist, against budgets (after `build`)
+bun run types:oldest # dist's types and test/types.test.ts's expectations on TypeScript 5.0, the peer range's oldest (after `build`)
 bun run dev        # build, then the homepage's dev server (site/, Astro), with the copy inspector
 bun run site       # build, then the homepage (site/, Astro) into _site/, as Pages deploys it
 bun run tegami     # write a changelog entry (.tegami/<slug>.md); config in scripts/tegami.mts
