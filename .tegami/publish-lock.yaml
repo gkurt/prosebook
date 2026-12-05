@@ -1,200 +1,44 @@
 core:changelogs:
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `import` writes each file once, so thousands of keys take a moment, not a minute\n"
-    filename: import-linear.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### i18next's `{{x}}`, numbered tags and `$t()`, a plain `{count}` beside its plural, and a translation dropping its plural each get an error that says the fix\n"
-    filename: foreign-syntax-errors.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### A lazy locale builds in an unminified Vite SSR build, such as SvelteKit's\n"
-    filename: vite-placeholder.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `scan` is more precise about calls, logs, test folders and dates\n\nA call counts by its root only one level down, so `toast.classList.replace(…)` is no toast. `window.alert`, `window.confirm` and `Alert.alert` count. Logs (`log`, `logger`, `console`, `Sentry`) are passed by unless `scan.skipCalls` says otherwise. `__tests__`, `__mocks__`, `mocks`, `testing` and `fixtures` folders, `*-test.*` files, tools' configs and `eslint-rules` aren't read. `toDateString()` and `toTimeString()` are formatting in code, and `Math.round(n)` before a unit is named as the value, found once.\n"
-    filename: scan-precision.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `scan` and `lint` read JSX in `.js` files, and name the files they can't parse\n"
-    filename: jsx-in-js.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `init` in a project with no `src` scans from its root and generates into `copy/generated`\n"
-    filename: init-no-src.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### A draft context, as `extract` writes it, isn't linted\n\nThe catalog already warns of it until it's rewritten.\n"
-    filename: draft-context.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### A translation named as no locale is, `de_DE`, is refused with the tag to name it, at load and on `import`\n"
-    filename: locale-names.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### scan finds a sentence whole across its inline elements, each a tag, as extract writes it; extract makes a `<br />` or a component between words an empty tag\n"
-    filename: scan-inline-sentences.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `scan` with no catalog lists formatting done in code\n\n`--strict` fails on it and `--format sarif` lists it, and the counts say `1 string`.\n"
-    filename: zero-config-formatted.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### A catalog edit updates the page in place beside Tailwind v4, which reloaded it\n"
-    filename: vite-catalog-hot-update.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `extract` writes server reads in server components\n\nAn `async` component, or one in a Next app's `app` folder in a file with no `\"use client\"`, reads `t` and `rich` from the app's `createServerCopy` reader in place of `useCopy()` and `<Text>`, which fail there.\n"
-    filename: extract-server-components.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### The copy inspector opens in Vue and Svelte apps on Vite\n"
-    filename: inspector-vue-svelte.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `prosebook/react` runs on React 18\n\nIt crashed there on React 19's `use`.\n"
-    filename: react-18.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### prosebook takes TypeScript 5 and up\n\nIts types check on TypeScript 5.0. Only `extract` reads types through TypeScript 7, and without it reads the syntax.\n"
-    filename: typescript-5.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `formatted-by-hand` reads `{count}M` as millions, not minutes\n"
-    filename: unit-capital.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `scan` reads a JSX sentence whose value holds `&&`\n\nOnly its words are tested for code, not its values'.\n"
-    filename: scan-value-code.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `init` in a Next.js app writes `importExtension: ''` in the config, so the first `next build` doesn't fail on it\n"
-    filename: init-next-import-extension.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `quotes` passes an attribute written in the text, `rel=\"me\"`, which its fix rewrote\n"
-    filename: quotes-attribute.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `extract` keeps a no-break space at a run's ends and a picked literal's own spaces\n"
-    filename: extract-spaces.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: minor\n---\n\n### `prosebook/prose`: Prose, Slashy's writing model, as a judge and a translator\n\n`proseJudge()` answers the guidelines' questions and rewrites an entry that breaks one; `proseTranslator()` is a `translate.model`. Both ask Prose's API with `fetch`, with no `ai` package, read `SLASHY_API_KEY`, and take `references`, samples of the copy's voice Prose matches.\n"
-    filename: prose.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `extract` types placeholders through the projects a solution-style `tsconfig.json` references\n\nAs `npm create vite` writes it. It names the files no project holds, whose placeholders the code alone typed.\n"
-    filename: extract-tsconfig-references.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `init` adds the integration in the run that installs deictic\n\nIt finds deictic by path, which Node's cache of the failed lookup hid, and trusts what landed over the install's exit code, as pnpm 11 exits non-zero over ignored build scripts.\n"
-    filename: init-after-install.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `duplicate` takes entries with no kind or surface as one role only where their translations agree\n"
-    filename: duplicate-unset-role.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `lint --strict` fails on warnings too, `voice/pointing` passes words in double quotes, and `voice/colon-clause` passes a colon before a list of five or more items\n\nThe tools' own messages name what they point at: `remove the entry`, `add the word to lint.properNouns`, `repeats app.save in the same role`.\n"
-    filename: own-repo-clean.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### extract types placeholders through the project's TypeScript 5 or 6 too, and names the version it read\n\nA value of strings and numbers both is given as `String(x)`, so the app still type-checks.\n"
-    filename: extract-types-typescript-5.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### A bad option is said in a line, `--version` says the version, and an option the command doesn't read is refused\n"
-    filename: cli-arguments.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `check` ends naming the steps that failed\n"
-    filename: check-failed-steps.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### With no config, lint asks for one before `approve`, and says under `--docs` that it reads the docs\n\nIts likely names are counted by the strings they stand in, not their places.\n"
-    filename: zero-config-hints.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `init` offers `extract` only where there is JSX, and `extract` says it leaves a named `.vue` or `.svelte` file as it is\n\n`init`'s Vite snippet no longer assumes React, and its links point to the integrations in API.md.\n"
-    filename: init-frameworks.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `lint --docs --fix` writes the safe fixes into the Markdown, and `voice/colon-clause` reads the docs\n\n`path` is off in the docs, `no-em-dash` passes a list item opening with its term, and a contraction of `DO NOT` stays upper case.\n"
-    filename: docs-fix.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `migrate` writes MF1 and MF2 that read back as the same message\n\nAn apostrophe ending an arm, or next to braces or tags, keeps its meaning in MF1. A quote before `|`, or before `#` outside a plural, no longer hides a `{x, list}` after it. MF2 writes a plain `{count}` next to its plural as `:string`, gives each selector's keys in one order, and reads an ordinal's offset as ordinal. `{d, date}` becomes `:date` and back as the same date. A skeleton's `scale/100`, which the formatter drops, is reported with the fix.\n"
-    filename: message-writers.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `sentence-case` passes names cased past their first letter and code names, `GitHub` and `Client.Link`, and starts a sentence past an emoji or a `[Label]`\n"
-    filename: sentence-case-names.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### A word's ending picked in code, `{n > 1 ? 's' : ''}`, is no text to `scan`, and `extract` leaves it with a warning to make the sentence a plural\n"
-    filename: ending-pick.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: minor\n---\n\n### `createServerCopy`'s `rich` returns one React node, each element in it keyed\n\nIt returned the parts as an array, which React warned about.\n"
-    filename: server-rich-node.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `whitespace` reads an empty tag, `Active <time></time> ago`, as the slot it is\n"
-    filename: empty-tag-slot.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### One `lint --fix` makes every fix `path` and `contractions` find\n\nA path with two kinds of separator is spaced in one run. `Do not … DO NOT` becomes `Don't … DON'T`. In the docs, `lint --docs --fix` places fixes past footnote marks, emphasis, escapes and links, in list items and table cells alike, in a paragraph with an apostrophe, and in a phrase said more than once.\n"
-    filename: fix-once.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### The docs reader skips `<script>`, `<style>` and MDX exports with blank lines, reads MDX comments and containers, and leaves `formatted-by-hand` off\n\nIn MDX, `{/* prosebook-ignore */}` works as `<!-- -->` does, and a heading's `{/* #id */}` is no words. A container's `:::warning Title` gives its title as a heading. `fronted-modifier` says a placeholder in the opening as written.\n"
-    filename: docs-reader.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `plural-one` passes a written `1` in a translation whose language says one for 1 alone, and a language ICU has no plural rules for is held to none\n"
-    filename: plural-locales.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### scan reads a component's text props (`text`, `heading`, `content`, `buttonText`, …) and the labels of menu and option records in `.ts` files\n"
-    filename: scan-component-props.md
+  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### A relative time reads one day until 42 hours\n\nA time 38 hours back read \"2 days ago\", while a heading going by the calendar said \"Yesterday\" above it. A day now rounds up to two only from 42 hours, as other date libraries count, so it reads \"yesterday\". The other units round as before.\n"
+    filename: relative-yesterday.md
     v: 0.0.0
 core:packages:
   - changelogIds:
-      - import-linear.md
-      - foreign-syntax-errors.md
-      - vite-placeholder.md
-      - scan-precision.md
-      - jsx-in-js.md
-      - init-no-src.md
-      - draft-context.md
-      - locale-names.md
-      - scan-inline-sentences.md
-      - zero-config-formatted.md
-      - vite-catalog-hot-update.md
-      - extract-server-components.md
-      - inspector-vue-svelte.md
-      - react-18.md
-      - typescript-5.md
-      - unit-capital.md
-      - scan-value-code.md
-      - init-next-import-extension.md
-      - quotes-attribute.md
-      - extract-spaces.md
-      - prose.md
-      - extract-tsconfig-references.md
-      - init-after-install.md
-      - duplicate-unset-role.md
-      - own-repo-clean.md
-      - extract-types-typescript-5.md
-      - cli-arguments.md
-      - check-failed-steps.md
-      - zero-config-hints.md
-      - init-frameworks.md
-      - docs-fix.md
-      - message-writers.md
-      - sentence-case-names.md
-      - ending-pick.md
-      - server-rich-node.md
-      - empty-tag-slot.md
-      - fix-once.md
-      - docs-reader.md
-      - plural-locales.md
-      - scan-component-props.md
+      - relative-yesterday.md
     id: npm:prosebook
     updated: true
   - id: npm:site
     updated: false
-  - id: npm:example-bun
-    updated: false
   - id: npm:example-rspack
     updated: false
-  - id: npm:example-node
+  - id: npm:example-vue
+    updated: false
+  - id: npm:example-solid
     updated: false
   - id: npm:example-tanstack-start
     updated: false
-  - id: npm:example-vite
+  - id: npm:example-node
     updated: false
   - id: npm:example-next
+    updated: false
+  - id: npm:example-vite
     updated: false
   - id: npm:example-svelte
     updated: false
   - id: npm:example-preact
     updated: false
-  - id: npm:example-vue
-    updated: false
-  - id: npm:example-solid
+  - id: npm:example-bun
     updated: false
 npm:packages:
   - id: npm:prosebook
   - id: npm:site
-  - id: npm:example-bun
   - id: npm:example-rspack
-  - id: npm:example-node
-  - id: npm:example-tanstack-start
-  - id: npm:example-vite
-  - id: npm:example-next
-  - id: npm:example-svelte
-  - id: npm:example-preact
   - id: npm:example-vue
   - id: npm:example-solid
+  - id: npm:example-tanstack-start
+  - id: npm:example-node
+  - id: npm:example-next
+  - id: npm:example-vite
+  - id: npm:example-svelte
+  - id: npm:example-preact
+  - id: npm:example-bun
