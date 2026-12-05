@@ -1,3 +1,15 @@
+## prosebook@0.35.0
+
+### The copy inspector's popup keeps the page's scroll (deictic 0.12.1)
+
+### webpack and Rspack take `split` and the copy inspector
+
+`new ProsebookPlugin({ split: true })` splits a build for the browser by area, as Vite, Next and Bun do, and in development mode the copy inspector comes with deictic where it's installed.
+
+### A split Next app whose `package.json` says `"sideEffects": false` keeps its areas' messages
+
+The area files now carry a `package.json` of their own saying they have side effects, so a build no longer drops their imports.
+
 ## prosebook@0.34.0
 
 ### prosebook init installs deictic for the copy inspector, and adds prosebook to the bundler's config
