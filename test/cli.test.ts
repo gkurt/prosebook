@@ -214,8 +214,15 @@ test("lint's summary counts each rule, says warnings pass, and names the words c
   expect(run.code).toBe(0);
   expect(run.stderr).toContain('0 error(s), 7 warning(s).');
   expect(run.stderr).toContain('By rule: sentence-case 6, ellipsis 1.');
-  expect(run.stderr).toContain("Warnings alone exit 0: to fail CI on a rule, set it to 'error' under lint.rules, or extend 'strict'.");
+  expect(run.stderr).toContain(
+    "Warnings alone exit 0: to fail CI on a rule, set it to 'error' under lint.rules, or run lint --strict to fail on any.",
+  );
   expect(run.stderr).toContain('lint: { properNouns: ["Delta"] } stops these findings.');
+  // --strict fails on the warnings, and says nothing of warnings passing.
+  const strict = cli(root, 'lint', '--strict');
+  expect(strict.code).toBe(1);
+  expect(strict.stderr).toContain('0 error(s), 7 warning(s).');
+  expect(strict.stderr).not.toContain('Warnings alone exit 0');
 });
 
 describe('a project with no config and no catalog', () => {

@@ -305,7 +305,7 @@ export function catalogSchema(config: ResolvedConfig): object {
       args: { type: 'object', description: 'What each placeholder holds.', additionalProperties: { type: 'string' } },
       closed: {
         type: 'array',
-        description: "Select arguments that take only the arms they name: a call site can't pass another value.",
+        description: "Select arguments that take only the arms the select names, so a call site can't pass another value.",
         items: { type: 'string' },
       },
       min: {

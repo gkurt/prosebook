@@ -38,7 +38,7 @@ const { t } = useCopy();
 
 ## Quick start
 
-To see what prosebook makes of a codebase before setting anything up, run `npx prosebook lint` in it: with no config and no
+To see what prosebook makes of a codebase before setting anything up, run `npx prosebook lint` in it. With no config and no
 catalog, it lints the [text in the code](API.md#without-a-catalog) under the strict rules, and writes nothing.
 
 ```bash
@@ -199,7 +199,7 @@ Each is a small shop in English, German and the pseudo-locale.
 | [`examples/next`](examples/next)                     | Next.js, with server components reading a copy per request.         |
 | [`examples/tanstack-start`](examples/tanstack-start) | TanStack Start, rendered on the server in the request's locale.     |
 | [`examples/bun`](examples/bun)                       | `Bun.serve` with a React page and the inspector.                    |
-| [`examples/node`](examples/node)                     | No framework and no bundler: a Node script prints a receipt.        |
+| [`examples/node`](examples/node)                     | A Node script prints a receipt, with no framework or bundler.       |
 
 The homepage, [`site`](site), is an Astro site reading its words from a catalog of its own.
 

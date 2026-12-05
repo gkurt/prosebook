@@ -254,7 +254,7 @@ describe('catalog: false', () => {
     );
     writeFileSync(join(config.root, 'src/Page.tsx'), unneeded);
     expect(cli(config.root, 'lint').stderr).toContain(
-      '"Saved every five minutes.": [allow] allow.house/no-click-here exempts the entry from a rule it passes',
+      '"Saved every five minutes.": [allow] allow.house/no-click-here exempts the entry from a rule the entry passes',
     );
   });
 

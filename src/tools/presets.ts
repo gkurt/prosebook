@@ -455,7 +455,7 @@ const FORMAL: Plugin = {
       recommended: 'warn',
       on: { locale: 'all' },
       patterns: ['[!¡]'],
-      message: 'no exclamation mark: a period, or nothing, says it as plainly',
+      message: 'no exclamation mark: end with a period, or with nothing',
     },
   },
 };

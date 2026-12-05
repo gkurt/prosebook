@@ -63,6 +63,9 @@ describe('voice', () => {
         // `of its own` is `of-its-own`'s, which says the fix.
         { text: 'Each session gets a folder of its own.' },
         { text: 'Status: {status}', kind: 'state', surface: 'status' },
+        // Words in double quotes are mentioned, not used, as a finding names the habit it finds.
+        { text: 'Write the name, as "the workflow\'s name" in place of "its name".' },
+        { text: '“There” names no place here.' },
       ],
     );
     expect(found('pointing', [{ text: 'The agent has no shell or files there.' }])[0]).toEqual([
@@ -229,7 +232,7 @@ describe('voice', () => {
       ],
     );
     expect(found('tagline', [{ text: 'Slop, named', kind: 'name', surface: 'heading' }])[0]).toEqual([
-      '", named" tags a participle onto a noun: say the phrase whole, with a verb or a preposition, as "Guidelines against slop" in place of "Slop, named"',
+      '", named" tags a participle onto a noun: write the phrase whole, with a verb or a preposition, as "Guidelines against slop" in place of "Slop, named"',
     ]);
   });
 

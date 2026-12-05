@@ -379,7 +379,7 @@ describe('lint', () => {
       'app.e:\n  kind: action\n  context: A button.\n  en: "[Beta] Export Data"',
     ].join('\n');
     expect(findings(yaml, { extends: 'strict' }).filter((f) => f.includes('sentence-case'))).toEqual([
-      'app.e [sentence-case] "Data" is capitalized in a sentence-case action: add it to lint.properNouns if it is a name',
+      'app.e [sentence-case] "Data" is capitalized in a sentence-case action: add the word to lint.properNouns if the word is a name',
     ]);
   });
 
@@ -391,7 +391,7 @@ describe('lint', () => {
       'app.c:\n  kind: state\n  context: A status.\n  en: Saved just now.',
     ].join('\n');
     expect(findings(yaml, { extends: 'strict' })).toEqual([
-      'app.a [sentence-case] "Save" is capitalized in a sentence-case action: add it to lint.properNouns if it is a name',
+      'app.a [sentence-case] "Save" is capitalized in a sentence-case action: add the word to lint.properNouns if the word is a name',
       'app.a [banned-word] "simply" says it is easy, which helps nobody it is not easy for',
       'app.b [spelling] "colour" is spelled "color"',
       'app.b [contractions] "Could not" is written as a contraction (n\'t)',
@@ -406,7 +406,7 @@ describe('lint', () => {
     ].join('\n');
     expect(findings(yaml)).toEqual([
       'app.b [allow] allow.word-budget is four words at least: say why the rule is wrong here',
-      'app.c [allow] allow.word-budget exempts the entry from a rule it passes: remove it',
+      'app.c [allow] allow.word-budget exempts the entry from a rule the entry passes: remove the exemption',
     ]);
   });
 
@@ -477,7 +477,7 @@ describe('lint', () => {
       { lint: { extends: 'strict', plugins: [titled], areas: { native: { 'sentence-case': 'off' } } } },
     );
     expect(lint(loadCatalog(config).messages, config).map((f) => `${f.key} [${f.rule}] ${f.message}`)).toEqual([
-      'app.a [sentence-case] "Draft" is capitalized in a sentence-case action: add it to lint.properNouns if it is a name',
+      'app.a [sentence-case] "Draft" is capitalized in a sentence-case action: add the word to lint.properNouns if the word is a name',
       'native.b [menus/title-case] "draft" is out of title case: change it, or add it to exceptions if it is a name',
     ]);
     expect(() => fixture({}, { lint: { areas: { native: { 'sentence-cases': 'off' } } } })).toThrow(
@@ -993,11 +993,11 @@ describe('lint', () => {
       'fr app.b [french-spacing] French sets a narrow no-break space before ; ! and ?',
       'es app.c [inverted-marks] a question in Spanish opens with ¿: ¿Listo?',
       'fr app.c [french-spacing] French sets a narrow no-break space before ; ! and ?',
-      'ja app.d [full-width] Japanese writes . after its own text as 。',
-      'ja app.d [full-width] Japanese writes : after its own text as ：',
-      'zh app.d [full-width] Chinese writes , after its own text as ，',
-      'zh app.d [full-width] Chinese writes . after its own text as 。',
-      'zh app.d [full-width] Chinese writes : after its own text as ：',
+      'ja app.d [full-width] Japanese writes . after Japanese text as 。',
+      'ja app.d [full-width] Japanese writes : after Japanese text as ：',
+      'zh app.d [full-width] Chinese writes , after Chinese text as ，',
+      'zh app.d [full-width] Chinese writes . after Chinese text as 。',
+      'zh app.d [full-width] Chinese writes : after Chinese text as ：',
       'fr app.e [french-spacing] French sets a narrow no-break space after «',
       'fr app.e [french-spacing] French sets a narrow no-break space before »',
     ]);
@@ -1055,11 +1055,11 @@ describe('lint', () => {
     const duplicates = (config: ReturnType<typeof fixture>) =>
       shown(lint(loadCatalog(config).messages, config).filter((f) => f.rule === 'duplicate'));
     expect(duplicates(catalog())).toEqual([
-      'en app.store [duplicate] says what app.save says, in the same role: read app.save where this is read, and remove this entry',
-      'en editor.save [duplicate] says what app.save says, in the same role: read app.save where this is read, and remove this entry',
+      'en app.store [duplicate] repeats app.save in the same role: read app.save where this entry is read, and remove this entry',
+      'en editor.save [duplicate] repeats app.save in the same role: read app.save where this entry is read, and remove this entry',
     ]);
     expect(duplicates(catalog('common'))[1]).toBe(
-      'en editor.save [duplicate] says what app.save says, in the same role: move one into common.*, read it in both places, and remove the other',
+      'en editor.save [duplicate] repeats app.save in the same role: move one into common.*, read that entry in both places, and remove the other',
     );
   });
 
@@ -1072,7 +1072,7 @@ describe('lint', () => {
       { require: [] },
     );
     expect(shown(lint(loadCatalog(config).messages, config).filter((f) => f.rule === 'duplicate'))).toEqual([
-      'en app.nav-blocked [duplicate] says what app.blocked says, in the same role: read app.blocked where this is read, and remove this entry',
+      'en app.nav-blocked [duplicate] repeats app.blocked in the same role: read app.blocked where this entry is read, and remove this entry',
     ]);
   });
 

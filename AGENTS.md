@@ -10,10 +10,11 @@ bun typecheck      # TypeScript 7, over src and test, with test/types.test.ts's 
 bun run lint       # oxlint
 bun run format     # oxfmt
 bun run fix        # lint + format with autofix
-bun run docs       # README, API.md, CONTRIBUTING.md and AGENTS.md held to the writing rules (prosebook lint --docs)
+bun run docs       # README, API.md, CONTRIBUTING.md and AGENTS.md held to the writing rules (prosebook lint --docs --strict)
+bun run copy       # the text in src held to the same rules, as an app's copy (prosebook lint --strict)
 bun run docs:judge # the same docs held to the guidelines by the judge; skipped without TYPESAFE_AI_API_KEY; ANTHROPIC_API_KEY adds Haiku, which suggests rewrites. Commit prosebook.lock.json
 bun run judge      # the site's and the Vite example's catalogs held to the guidelines the same way. Commit their copy/lock.json
-bun run checks     # check + typecheck + docs + test
+bun run checks     # check + typecheck + docs + copy + test: any finding of either lint, warnings too, fails it
 bun run build      # dist/ with tsdown
 bun run cli <cmd>  # the CLI from source, e.g. `bun run cli generate --root examples/vite`
 bun run example    # build, then the Vite example's dev server (`tsdown --watch` beside it for live edits)
@@ -29,7 +30,7 @@ bun run tegami     # write a changelog entry (.tegami/<slug>.md); config in scri
 ```
 
 Prefer these scripts over ad-hoc commands. Don't prefix them with `bun run` when a bare alias exists
-(`bun check`, `bun typecheck`): those are whitelisted for agent use. Before finishing, run `bun run fix`
+(`bun check`, `bun typecheck`), which are whitelisted for agent use. Before finishing, run `bun run fix`
 then `bun run checks`: the linter (type-aware, through `oxlint-tsgolint`), formatter and `tsc` own all
 mechanical style rules. Fix the code; don't disable rules. A pre-commit hook runs both on staged files.
 
@@ -65,12 +66,12 @@ Runtime (`prosebook`, `prosebook/react`, `prosebook/react/server`, `prosebook/pr
   an app saying none ships none of it. `relativeOf` picks the unit (the largest the time has a whole one of,
   rounded, carried to the unit above where rounding reaches it; under the smallest, now; past `date.after`,
   a date) and the next moment it reads otherwise, stepping through the marks where it could: half a unit,
-  a unit's length, now and the date. `relativeText` formats it, and `clockOf` is a copy's clock: a number
-  `now` held until the copy is first watched (a binding subscribes once hydrated), each public read's `due`
+  a unit's length, now and the date. `relativeText` formats it, and `clockOf` is a copy's clock. It keeps
+  a number `now` until the copy is first watched (a binding subscribes once hydrated), each public read's `due`
   for `nextChange`, and, with `live`, the soonest unclaimed one waited for while watched, which bumps
   `version`. `clock.ts`: the one timer every wait shares, re-checked when a hidden tab shows.
 - `src/runtime/copy.ts`: `createCopy`, `defineCatalog`: lookup, fallback chain, lazy loading, subscribe.
-  A copy's layer per locale fills area by area: a catalog that isn't split is one area, `''`; a split
+  A copy's layer per locale fills area by area. A catalog that isn't split is one area, `''`; a split
   one (`split`) starts empty and takes each area `addArea` registers, by `split.id` in a registry of
   the module's own, so an area loading after a dev edit ran the index again still reaches its copies.
   A server build's catalog may list `areaFiles`, each area's file per lazy locale in the split client,
@@ -78,7 +79,7 @@ Runtime (`prosebook`, `prosebook/react`, `prosebook/react/server`, `prosebook/pr
   Its formatters and collators (`compare`, `collator`) are cached by kind and options as JSON, and by the
   options object itself, so a named format or a constant costs no `JSON.stringify` on a hot path.
   `t`, `rich` and `relative` are reads through the catalog's `relative` clock where it has one, which
-  `nextChange` and `at` serve: every binding's reader (`bindCopy`'s `fresh`) asks `nextChange` right after each
+  `nextChange` and `at` serve. Every binding's reader (`bindCopy`'s `fresh`) asks `nextChange` right after each
   `t`, `rich` and `relative`, so `<Text>` needs nothing of its own. React and Preact keep the soonest per
   `useCopy()` and wait with `at` in an effect after each render (never on a server); Vue, Solid and Svelte read
   a signal per moment (`freshness`), bumped by `at` then, so only what read the text runs again.
@@ -94,8 +95,8 @@ Runtime (`prosebook`, `prosebook/react`, `prosebook/react/server`, `prosebook/pr
   ships the table as the catalog's `formats`, which `copy.number`, `copy.date`, `copy.list`, `copy.duration` and
   `copy.relative` take names from (a relative format's units, rounding, `now` entry and `date`, read in `relative.ts`); `Register`'s `formats` names them for the types. A list's `separator` joins its items with that alone (`joinList`, `helpers.ts`), and
   every list leaves out empty items, `null` and `false` (`shownItems`). Lists and durations have options of
-  prosebook's own beside `Intl`'s: a list's `max` and `more` (the entry saying the rest, which `moreKeys`
-  keeps in builds), a duration's `largest`, `smallest`, `units` and `fractionalDigits`, which `durationParts`
+  prosebook's own beside `Intl`'s. A list has `max` and `more` (the entry saying the rest, which `moreKeys`
+  keeps in builds), a duration `largest`, `smallest`, `units` and `fractionalDigits`, which `durationParts`
   reads, the fraction a unit of its own after the seconds (tenths of one, say), so `units` counts it; it
   hands back the `Intl` options a duration adds (`display`): 0 shown in the smallest unit, and
   `milliseconds: 'numeric'`, which is how `Intl.DurationFormat` writes them as the seconds' fraction, with
@@ -104,7 +105,7 @@ Runtime (`prosebook`, `prosebook/react`, `prosebook/react/server`, `prosebook/pr
   shown, rounding through a plain `en` formatter of the step's resolved rounding, so 9.996 carries into
   the step from 10 (a compact one compares the raw size). `h.n`, `copy.number` and the guide's samples
   go through it, by `numberLadder` (`ladder.ts`, which the generated index imports and puts in the catalog's `ladder`
-  only where a number format has one, `runtimeParts` in `generate.ts`, as it does `relativeTime`), which first puts a number with a `ladder` in its unit: the largest it has one whole of
+  only where a number format has one, `runtimeParts` in `generate.ts`, as it does `relativeTime`), which first puts a number with a `ladder` in its unit, the largest it has one whole of
   (each `per` of the one before), moved up while the number as shown reaches the next, its rungs' options (the format's,
   `style: 'unit'`, the unit's own) built once per format, so the formatter caches keep them; `beyondWhat` names either in
   a refusal. The `named-format` lint and `formattedInCode` never take a stepped or laddered format as a twin,
@@ -119,7 +120,7 @@ Runtime (`prosebook`, `prosebook/react`, `prosebook/react/server`, `prosebook/pr
 - `src/react/index.tsx`: `CopyProvider`, `useCopy`, `useLocale`, `Text`, on React 18 too: `useContext` and
   `.Provider`, which the lint allows in that file alone. `test/react18/render.ts` renders it on the repo's `react-18`. `server.ts`: `createServerCopy`,
   a copy per request through React's `cache`, for server components, its `rich` keyed as `useCopy()`'s (`nodes.tsx`,
-  which both share). An entry of its own: the server build of React refuses the context `index.tsx` makes as it loads,
+  which both share). It's an entry of its own because the server build of React refuses the context `index.tsx` makes as it loads,
   so nothing there may import it.
 - `src/runtime/bind.ts`: what every framework binding shares. `bindCopy` is a copy read through the
   framework's reactivity: `track` on every read, the provider's tags under each rich read's own, `tag` for
@@ -143,10 +144,12 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   `loadConfig` imports a config file, and the formatters module, anew once it changed (a query for Node, `require.cache` for Bun),
   so a dev server reloading it gets the edit; the modules it imports stay as first loaded.
   `voice.ts`: `VOICE`, the built-in `voice` plugin against the habits of generated copy, on only for an
-  English source: guidelines the judge weighs, and checks for the habits a pattern finds reliably (`pointing`,
+  English source. It holds guidelines the judge weighs, and checks for the habits a pattern finds reliably (`pointing`,
   `of-its-own`, `semicolons`, `colon-clause`, `figurative-verbs`, `fronted-modifier`, `tagline`), all but `colon-clause`,
   `fronted-modifier` and `tagline` read in the context too (`context: true`), and off in the docs (`DOCS_OFF`, `config.ts`). The tones, kinds and surfaces in
-  `presets.ts` and the guide's own sentences keep to these rules, as agents copy them.
+  `presets.ts` and the guide's own sentences keep to these rules, as agents copy them, and so do the repo's docs and the
+  tools' own messages, which `bun run docs` and `bun run copy` hold to them with `--strict`. `pointing` passes what double
+  quotes hold (`QUOTED`), a word mentioned, and `colon-clause` a list (`isList`), its items' brackets left out.
   `presets.ts`: kinds, surfaces, the strict preset's word lists, and `PRESETS`, what the config's
   `extends` names: each a `Preset`, a tone (`doc`, `formality`, `examples`, the same six moments in every
   tone) and lint rules and words, its plugins data rules. `presetsOf` (`config.ts`) flattens a list, each
@@ -163,7 +166,7 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   in a mapping is an error naming both lines, its second left out, not the whole file (`readYaml`). An edit,
   fix or import is checked for the errors it brings (`checkEdit` in `entry.ts`), not those already there.
   `entryLocator` finds an entry's line, reading each file once. `attachMore` sets what each list's format says itself
-  (`Said`: `more`, given `{count}`, and `separator`) and each relative time's `now` (given `{tense}`): text, read in the
+  (`Said`: `more`, given `{count}`, and `separator`) and each relative time's `now` (given `{tense}`), each either text, read in the
   catalog's syntax in the locale read, or the entry `{ entry }` names, in that locale or its nearest parent, so the compiler
   inlines it, given the message's own values, and no integration resolves one key from another. A string that is an entry's
   key is refused with the fix, as `more` and `now` took keys before. What it says may hold tags, which join the message's (`SAID`), and
@@ -175,8 +178,8 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
 - `src/tools/icu.ts`: reading ICU ASTs: argument types, tags, number and date options. Parsed without a
   locale, so `parseMessage` reads a skeleton's `j` itself, as an hour `Intl` gives the locale's cycle.
   It also reads a style naming a format of the config's as that format's options in the locale read, a
-  `NamedStyle`: a skeleton to the compiler and the native targets, and its `named` to the writers.
-  Argument types are TypeScript text: a select's is its arms and `(string & {})` (`OPEN`), closed by the
+  `NamedStyle`, which the compiler and the native targets read as a skeleton, and the writers by its `named`.
+  Argument types are TypeScript text. A select's is its arms and `(string & {})` (`OPEN`), closed by the
   entry's `closed`, a boolean for `true`/`false` arms, and `| null | undefined` with a `null` arm, which
   the runtime's `h.s` picks for an absent value; `unionOf` merges two uses of one argument. `{x, list}`,
   `{x, duration}` and `{x, relative}` are prosebook's, not ICU's: `standIns` writes each as a plain placeholder before
@@ -186,7 +189,7 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   `extensionFormat` reads a named one, a relative format's `date` as that date format's options). Code that doesn't know
   them passes them by, so every writer and target checks for them first: the MF1 and MF2 writers,
   the compiler, and the native targets, which refuse them. `{app.title, entry}` (`ENTRY`, `entryOf`)
-  reads the same way, a key in the argument's place, and only the writers keep it: the compiler, the
+  reads the same way, a key in the argument's place, and only the writers keep it, as the compiler, the
   lint's `readings`, the pseudo-locale and the native targets read the message through `inlined`,
   each reference its `text`.
 - `src/tools/mf2.ts`: MessageFormat 2 read into the same element tree, and the tree written as MF2. `.match`
@@ -195,12 +198,12 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   `FROM_ARGUMENT`) rides on the element's style as `args`, by `Intl` option (`optionArgsOf` in
   `icu.ts`), which types the argument and which the compiler passes to `h.n`/`h.d` beside the hoisted
   options. A number selector other than a bare `:number` rides on its plural element as `selection`
-  (`selectionOf`): the `Intl.PluralRules` options that make it select as formatted, and `:integer`'s
+  (`selectionOf`), which holds the `Intl.PluralRules` options that make it select as formatted, and `:integer`'s
   rounding or `:percent`'s scale, with its function to write back. Each placeholder carries its
   `placeholder` (`placeholderOf`): its `{$name}` fallback and, per `isolate` and `u:dir`, the marks
   isolating it, as the reference `messageformat` package decides. `format=` on `:number`, `:date`,
   `:time` and `:datetime` names a format of the config's, resolved as the function is read (`named`),
-  inherited through `.input`, and whole: no other option may stand beside it but `select`.
+  inherited through `.input`, and whole, so no other option may stand beside it but `select`.
   `:pb:entry`, namespaced as the spec asks of a function of an implementation's own, takes its key as
   a literal operand. The writer leaves bare a placeholder of a selector's argument that formats as the selector does
   (`formatting`), writes a plain one beside a number selector as `:string`, and sorts a number selector's keys, so
@@ -393,7 +396,7 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   areas (`Groups`, each led by its first area), which `chunks.ts`'s `areaGroups` reads ahead of the
   build from the imports under `scan.dirs`: areas loaded by the same entries, the app's own and each
   dynamic import, less those that load once the area is already in memory, as Rollup chunks them.
-  A guess that costs a request when wrong, never a message: the copy takes each area's own keys.
+  A wrong guess costs a request, never a message, as the copy takes each area's own keys.
 - `src/vite.ts`: regenerate on change, prune in builds. Its `transform` runs `pre`, so keys and reads
   are found in the source as written (JSX, lines, `prosebook-ignore`); `prune: 'strict'`, the
   default, fails in `buildEnd` on a read `unseenReads` reports. `root` names the config's folder for
@@ -404,24 +407,24 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   and the guide from the plugins after it, leaving them only the modules that hold one: `@tailwindcss/vite` watches every
   file it scans and reloads the page for a change no module holds. In dev it makes the generated modules accept their own updates (the index
   reloads only when the locales change), and the index, in the browser, imports `virtual:prosebook/dev`
-  first: the dev hooks, the record of reads and, where the inspector is on, deictic's client, which deictic's
+  first, which holds the dev hooks, the record of reads and, where the inspector is on, deictic's client, which deictic's
   plugin imports only from JSX modules (a Vue or Svelte page has none), there before any copy, in frameworks that write
   their own HTML too. `prosebook()` answers that plugin and, where deictic is installed, a promise of deictic's Vite plugin with
   the copy inspector (`copyInspector`, `added`), which Vite awaits and merges into an app's own deictic. With `split`, in the browser only, the index is loaded as a catalog with no
   messages, each module naming an area's keys gets `import "virtual:prosebook/area/<area>"` appended
   (imports run first wherever they sit, so no line moves), and the area module awaits `addArea` with
-  its messages: in a build placeholders filled per area in `renderChunk`, its lazy locales
+  its messages, in a build as placeholders filled per area in `renderChunk`, its lazy locales
   `virtual:prosebook/area/<group>/<locale>`, the group's part, groups read in `buildStart`; in dev the generated locale modules whole, so their hot
   updates work unchanged and the copy keeps only the areas it holds. A split client build writes each
   area's file per lazy locale to `node_modules/.prosebook/area-files.json` in `generateBundle`, and the
   server build after it loads the index with them as its catalog's `areaFiles`.
   `src/cli.ts`: the `prosebook` command. `configAt` gives `lint` and `scan` a project with no config file and no
-  catalog as its text in code, strict, from `src` or its root, and says so: what `npx prosebook lint` runs anywhere.
+  catalog as its text in code, strict, from `src` or its root, and says so. `npx prosebook lint` runs this anywhere.
   `argsOf` says a bad option in a line, and `OPTION_COMMANDS` refuses an option where its command doesn't read it.
 - `src/next.ts`: `withProsebook`, the Next config wrapped. Generates and watches in the dev phase only, renders
   in the build phase, and hands Turbopack rules for the generated modules, matched by file name then by the
   path's end (Turbopack's root may be the monorepo's). `loader.ts` is the loader those rules name
-  by path (a tsdown entry of its own, shared with `webpack.ts`): in a build each locale's pruned module travels to it as its
+  by path (a tsdown entry of its own, shared with `webpack.ts`). In a build each locale's pruned module travels to it as its
   options, so no config is loaded in Turbopack's workers; in dev, in the browser, the index sets the
   hot set and starts the record of reads (imported by a relative path), and each locale, run again by Fast
   Refresh, updates the copies. Where deictic is installed, the dev config is wrapped in its `withDeictic` too, with the
@@ -439,7 +442,7 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   fills before each compile: Rspack fixes a rule's options when it reads the config. Production mode prunes as Next does
   (`scanSources`, the index from `buildIndex`); otherwise each locale self-accepts through `import.meta.webpackHot` and hands
   its messages to the copies (`notifyingLocale`), and the index accepts its update unless the locales changed. Watching, it
-  regenerates through `watchCatalog`. With `split`, in a build for the browser, it does as Next does: the area files
+  regenerates through `watchCatalog`. With `split`, in a build for the browser, it does as Next does, with the area files
   `writeAreas` (`chunks.ts`) writes under `node_modules/.prosebook/areas`, with a `package.json` saying they have side effects
   (an app's `"sideEffects": false` would drop their imports), and a second rule over the app's source under `scan.dirs`
   (`sourceTest`), whose options the registry holds under `SOURCES`, appending the area imports. In development mode, where
@@ -448,7 +451,7 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   `test/webpack.test.ts` runs both bundlers.
 - `src/metro.ts`: `withProsebook` for Metro (React Native, Expo). Metro has no loaders and decides dev or production per
   bundle, so its resolver (`context.dev`) sends each generated module to a file under `node_modules/.prosebook/metro`, all
-  written as the config loads, before Metro reads the files: in dev a wrapper re-exporting the generated module that
+  written as the config loads, before Metro reads the files. In dev each file is a wrapper re-exporting the generated module that
   calls `module.hot.accept()`, where Metro's runtime stops an update, and hands its messages to the copies; in production
   the module pruned (`scanSources`), whose unseen reads fail only a production resolve, so the dev server starts. A
   wrapper's own imports pass through. Its watcher isn't `persistent`, as the same config serves `metro build`. Its export
@@ -488,7 +491,7 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   under the press before the popup covers it, and `mount` edits that one (`panel.ts`), the spot's (`context.at`), or
   lists the strings in the element to pick. `locate.ts` matches text under the pointer to the reads the runtime
   reported, since the DOM carries no keys, and to those the server reported; its test drives `keyAt` over a DOM.
-  `reads.ts` is the record (`listen`, once per page: each integration's dev module calls it before any copy reads).
+  `reads.ts` is the record (`listen`, once per page, which each integration's dev module calls before any copy reads).
   `panel.ts` draws in deictic's shadow root with its custom properties, every class under `.prosebook`: the text as read
   and, beside a translation, the source; the rest under More, closed each time; Save shows its keys as caps. While typing it posts
   the edit unsaved and shows the view's `findings`, each with its `fixed` text, so no lint code ships to the browser;
@@ -586,14 +589,14 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   their codes (`RETRY_CODE`), and says the fix for the rest (`FIXES`). `src/models.ts` is what both entries
   share and nothing of the tools': the judge's instructions and schema (`judgeInstructions`, `judgeSchema`),
   reading its answer (`readJudgeOutput`) and `priced`.
-- `src/tools/setup.ts`: what `prosebook init` does past the config and catalog (`cli.ts`'s `init`): deictic installed with
+- `src/tools/setup.ts`: what `prosebook init` does past the config and catalog (`cli.ts`'s `init`), which is deictic installed with
   the project's package manager where the project can't import it (`--no-install` says the command), and the integration
   added to the bundler's config (`bundlerOf`, from the dependencies) through deictic's own editor, `deictic/setup`'s
   `addToConfig`, imported from the project by path (`packageDir`, `exported`): Node keeps the failed lookup from before the
   install for the process, so `require.resolve` misses it. An install counts by what landed, not its exit code (pnpm 11
   fails over ignored build scripts). Last in the list, as deictic goes first; Next's and Metro's configs wrapped. The
   config `init` writes for a Next app sets `importExtension: ''`, which Next's integration requires (`bundlerOf` again).
-  `scripts/setup-matrix.mts` runs all of it for real: the packed tarball in fresh starters, with each package manager.
+  `scripts/setup-matrix.mts` runs all of it for real, the packed tarball in fresh starters, with each package manager.
   Bun, a config it can't read, or a deictic without that editor get the snippet. `test/setup.test.ts` runs it in folders
   outside the repo, so nothing above them is found.
 - `src/tools/find.ts`: `prosebook find`, entries by the words they say in any arm (lint's `readings`)
@@ -648,7 +651,7 @@ site's catalog and the Vite example's, the example without `check`, since it lea
 Both locks must hold a verdict for every entry as written, or the site's `check` fails: run `bun run judge` after
 changing either catalog, and commit the locks.
 
-`site/public/icon.svg` is the project's icon: the favicon, the top bar's mark and, from its Pages URL, the README's
+`site/public/icon.svg` is the project's icon, used as the favicon, the top bar's mark and, from its Pages URL, the README's
 title. `apple-touch-icon.png` (full bleed, as iOS rounds it) and `og.png`, the link preview card, are
 renders of it; render them again when it changes.
 
@@ -675,13 +678,13 @@ builds, which Bun would otherwise resolve to their server builds, and compiles `
 - Prefer colocation, and early returns and guard clauses over nested conditionals.
 - Check for existing helpers before creating new ones. Avoid duplication.
 - Remove dead and commented-out code; don't preserve old APIs unless asked.
-- When moving code, don't leave a re-export behind: update every importer and delete the old definition.
-- Line endings are LF, on every OS. Scripts that write files must write LF too: on Windows, Python's text
+- When moving code, don't leave a re-export behind. Update every importer and delete the old definition.
+- Line endings are LF, on every OS. Scripts that write files must write LF too. On Windows, Python's text
   mode writes CRLF unless opened with `newline=''`.
 
 ## Documentation
 
 When changing user-facing APIs, update API.md and AGENTS.md in the same change. Documentation mustn't
 go stale. API.md is the full reference, each feature an example and short notes. README.md is the
-overview, kept short: a new feature gets a line there at most, linking to its section of API.md. How
+overview, kept short. A new feature gets a line there at most, linking to its section of API.md. How
 something works inside belongs here, not in either. CONTRIBUTING.md is the same workflow for people.

@@ -514,7 +514,7 @@ describe('Android resources', () => {
     expect(error).toBeInstanceOf(CatalogError);
     const leave = "or leave the key out of this target's `keys`";
     expect((error as CatalogError).problems.map((p) => `${p.key}: ${p.message}`)).toEqual([
-      'android.new: android: android.new is named new, which Java keeps for itself: rename it',
+      'android.new: android: android.new is named new, which Java reserves: rename the key',
       `android.both: android: {dirs} is a second plural in the message, and Android's <plurals> picks on one count: split it into a key per count, ${leave}`,
       `android.empty: android: {count} has the arm =0, and Android's <plurals> have none for one number (its zero is a category, which most languages never pick): say it in a category's arm, or write a key for it and pick that in code, ${leave}`,
       `android.likes: android: {count} has an offset, which Android's <plurals> don't: count without it, and say the rest in each arm, ${leave}`,

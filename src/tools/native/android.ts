@@ -146,7 +146,7 @@ export function androidResources(
       severity: 'error',
       file: m.file,
       key: m.key,
-      message: `android: ${m.key} is named ${name}, which Java keeps for itself: rename it`,
+      message: `android: ${m.key} is named ${name}, which Java reserves: rename the key`,
     }));
 
   const bodies = new Map<string, string[]>(locales.map((l) => [l, []]));

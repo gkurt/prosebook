@@ -29,8 +29,14 @@ function existential(text: string, index: number): boolean {
 
 const THERE = /(?<![\p{L}\p{N}'’-])there(?![\p{L}\p{N}'’-])/giu;
 
-/** Every reading of the message, with `of its own` left out: `of-its-own` finds that, and says the fix. */
-const unowned = ({ text }: RuleContext) => text.variants.map((v) => v.replace(OF_OWN, ' '));
+/** Words in double quotes, which a message mentions rather than uses: `"its name"` in a finding naming the habit. */
+const QUOTED = /"[^"]*"|“[^”]*”/gu;
+
+/**
+ * Every reading of the message, with `of its own` left out, as `of-its-own` finds that and says the fix, and what
+ * double quotes hold.
+ */
+const unowned = ({ text }: RuleContext) => text.variants.map((v) => v.replace(QUOTED, ' ').replace(OF_OWN, ' '));
 
 const pointing: CheckRule = {
   description: 'Copy names the thing, never `it`, `its`, `they`, `their`, `them` or a place as `there`.',
@@ -78,10 +84,17 @@ const semicolons: CheckRule = {
 /** A colon, then a lowercase word: the start of a clause, or of a list. */
 const COLON = new RegExp(String.raw`(?<=[\p{L}\p{N})"'”’])\s*:\s+(?=\p{Ll})`, 'gu');
 
-/** A list's items: each three words at most, two items or more, between commas, `and` and `or`. */
+/**
+ * A list's items, between commas, `and` and `or`, what brackets hold left out: two or more of three words at most, or
+ * five or more of six at most, as `tags, compact notation, a long unit, a time zone name, an MF2 option from an argument`.
+ */
 function isList(after: string): boolean {
-  const items = after.split(/,\s*|\s+(?:and|or)\s+/u).filter((s) => s.trim() !== '');
-  return items.length > 1 && items.every((item) => (item.match(/\p{L}[\p{L}'’-]*/gu) ?? []).length <= 3);
+  const items = after
+    .replace(/\([^()]*\)/gu, '')
+    .split(/,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+/u)
+    .filter((s) => s.trim() !== '');
+  const longest = Math.max(...items.map((item) => (item.match(/\p{L}[\p{L}'’-]*/gu) ?? []).length));
+  return (items.length > 1 && longest <= 3) || (items.length > 4 && longest <= 6);
 }
 
 /** Words before a colon that announce what follows as items: `two bundlers:`, `the following:`, `both:`. */
@@ -110,7 +123,8 @@ const colonClause: CheckRule = {
           {
             message:
               'a colon joins two facts here: end the first with a period, and start the second as a new sentence, as "None. Every event starts work."',
-            match: ':',
+            // The colon that joins, with the words either side, as a text may hold a colon before it that opens a list.
+            match: `${/\S*$/u.exec(v.slice(0, m.index))![0]}${m[0]}${words[0]}`,
           },
         ];
       }
@@ -229,7 +243,7 @@ const tagline: CheckRule = {
         if (m === null || !NOUN.test(before) || STATE.test(before)) continue;
         return [
           {
-            message: `", ${m[1]}" tags a participle onto a noun: say the phrase whole, with a verb or a preposition, as "Guidelines against slop" in place of "Slop, named"`,
+            message: `", ${m[1]}" tags a participle onto a noun: write the phrase whole, with a verb or a preposition, as "Guidelines against slop" in place of "Slop, named"`,
             match: `, ${m[1]}`,
           },
         ];

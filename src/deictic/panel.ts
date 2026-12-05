@@ -228,7 +228,7 @@ class Editor {
             'label',
             {},
             el('code', { textContent: placeholders.has(n) ? `{${n}}` : `<${n}>` }),
-            el('input', { name: `arg.${n}`, value: f.args[n] ?? '', placeholder: 'What it holds' }),
+            el('input', { name: `arg.${n}`, value: f.args[n] ?? '', placeholder: 'What the placeholder holds' }),
           ),
         ),
         this.area('comment', 'Comment', f.comment, 'Ask whoever edits next for a change'),

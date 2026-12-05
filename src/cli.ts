@@ -44,7 +44,7 @@ import { changeOf, readLock, serializeLock, type Lock, type StaleTranslation } f
 import { applyMigrate, planMigrate } from './tools/migrate.ts';
 import { applyRename, planMerge, planRename, type MergePlan } from './tools/rename.ts';
 import { reviewMarkdown, reviewOf, reviewText } from './tools/review.ts';
-import { SarifReport } from './tools/sarif.ts';
+import { SarifReport, type SarifResult } from './tools/sarif.ts';
 import {
   inPaths,
   isReferenced,
@@ -78,6 +78,7 @@ Commands:
                           and write the rewrites a judge suggested);
                           with catalog: false in the config, the text scan finds in code instead;
                           with --docs, the prose of the Markdown files named, or of the config's docs
+                          (--strict: fail on a warning too)
   status                  Translation coverage and stale translations per locale  (--strict, --verbose)
   accept <locale> [keys]  Mark stale translations as still right  (--all for every stale one)
   todo <locale>           Print the missing and stale entries of a locale, ready to translate
@@ -329,7 +330,7 @@ async function run(command: string, rest: string[], values: NonNullable<ReturnTy
         if (values.watch) return watchMode(config);
         return runGenerate(config, values.check === true);
       case 'lint':
-        code = runLint(config, report, values.fix === true, values.unsafe === true, docs, scope);
+        code = runLint(config, report, values.fix === true, values.unsafe === true, docs, scope, values.strict === true);
         break;
       case 'status':
         code = runStatus(config, values.strict === true, values.verbose === true, report);
@@ -515,7 +516,15 @@ function watchMode(config: ResolvedConfig): Promise<number> {
   return new Promise(() => {});
 }
 
-function runLint(config: ResolvedConfig, report?: SarifReport, fix = false, unsafe = false, docs = false, scope?: Paths): number {
+function runLint(
+  config: ResolvedConfig,
+  report?: SarifReport,
+  fix = false,
+  unsafe = false,
+  docs = false,
+  scope?: Paths,
+  strict = false,
+): number {
   if (unsafe && !fix) {
     err('prosebook: --unsafe goes with --fix: prosebook lint --fix --unsafe');
     return 1;
@@ -547,8 +556,8 @@ function runLint(config: ResolvedConfig, report?: SarifReport, fix = false, unsa
     const passes = read.length === 1 ? 'passes' : 'pass';
     if (findings.length === 0)
       out(`prosebook: ${plural(read.length, 'string')} in the ${docs ? 'docs' : 'code'} ${passes} the writing rules`);
-    else sayTotals(findings, messages, unset ? UNSET_HINT : SCANNED_HINT, docs ? ' in the docs' : '');
-    return errors > 0 ? 1 : 0;
+    else sayTotals(findings, messages, unset ? UNSET_HINT : SCANNED_HINT, docs ? ' in the docs' : '', strict);
+    return errors > 0 || (strict && findings.length > 0) ? 1 : 0;
   }
   let { catalog } = rendered(config, report);
   const read = scoped(config, catalog.messages, scope);
@@ -597,14 +606,20 @@ function runLint(config: ResolvedConfig, report?: SarifReport, fix = false, unsa
       `prosebook: ${read.length} messages pass the writing rules${broken > 0 ? `, and ${broken} broken entr${broken === 1 ? 'y was' : 'ies were'} left out` : ''}`,
     );
   } else {
-    sayTotals(findings, catalog.messages, 'Fix the string, or add `allow: { <rule>: <why> }` where the rule is wrong about it.');
+    sayTotals(
+      findings,
+      catalog.messages,
+      'Fix the string, or add `allow: { <rule>: <why> }` where the rule is wrong about it.',
+      '',
+      strict,
+    );
     if (fixable > 0) err(`${fixable} of them can be fixed with prosebook lint --fix.`);
     const rewrites = `${rewritable} entr${rewritable === 1 ? 'y has' : 'ies have'} a judge's rewrite`;
     if (rewritable > 0) err(`${rewrites}: read it, then write it with prosebook lint --fix --unsafe.`);
     const exemptions = `${unneeded} exemption${unneeded === 1 ? ' is' : 's are'} no longer needed`;
     if (unneeded > 0) err(`${exemptions}: prosebook lint --fix --unsafe removes them.`);
   }
-  return errors + broken > 0 ? 1 : 0;
+  return errors + broken > 0 || (strict && findings.length > 0) ? 1 : 0;
 }
 
 function printMerges(plan: MergePlan): void {
@@ -658,7 +673,7 @@ const NAME_AT = 3;
  * capitalized often enough to be names, for `lint.properNouns`. A word `messages` also write in
  * lowercase is a Title Case label's, not a name: "Pipeline Name" beside "the pipeline".
  */
-function sayTotals(findings: readonly Finding[], messages: readonly Message[], hint: string, what = ''): void {
+function sayTotals(findings: readonly Finding[], messages: readonly Message[], hint: string, what = '', strict = false): void {
   const errors = findings.filter((f) => f.severity === 'error').length;
   err(`\n${errors} error(s), ${findings.length - errors} warning(s)${what}. ${hint}`);
   const byRule = new Map<string, number>();
@@ -667,7 +682,8 @@ function sayTotals(findings: readonly Finding[], messages: readonly Message[], h
     const counts = [...byRule].sort(([a, m], [b, n]) => (n === m ? (a < b ? -1 : 1) : n - m));
     err(`By rule: ${counts.map(([rule, n]) => `${rule} ${n}`).join(', ')}.`);
   }
-  if (errors === 0) err("Warnings alone exit 0: to fail CI on a rule, set it to 'error' under lint.rules, or extend 'strict'.");
+  if (errors === 0 && !strict)
+    err("Warnings alone exit 0: to fail CI on a rule, set it to 'error' under lint.rules, or run lint --strict to fail on any.");
   // Counted by string: text in code is found at every place it stands.
   const named = new Map<string, Set<string>>();
   for (const f of findings) {
@@ -1429,8 +1445,10 @@ function runScan(config: ResolvedConfig, strict: boolean, lintToo: boolean, fix:
       const message = `${what} is hardcoded: move it into the catalog with \`prosebook extract\`, or mark the line \`prosebook-ignore\``;
       report.add({ rule: 'hardcoded-text', level, message, file: h.file, line: h.line, column: h.column });
     }
-    for (const m of unused)
-      report.add({ rule: 'unused-key', level, message: `no code reads ${m.key}: remove it`, file: m.file, ...locate(m.file, m.key) });
+    for (const m of unused) {
+      const unread: SarifResult = { rule: 'unused-key', level, message: `no code reads ${m.key}: remove the entry`, file: m.file };
+      report.add({ ...unread, ...locate(m.file, m.key) });
+    }
   }
   const hints = [
     result.hardcoded.length > 0 ? '`prosebook extract` moves the text into the catalog' : '',

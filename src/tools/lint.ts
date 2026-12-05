@@ -633,7 +633,10 @@ export const CORE_RULES = {
       const word = outOfCase(text.primary, 'sentence', new Set(config.lint.properNouns));
       if (word === undefined) return [];
       return [
-        { message: `"${word}" is capitalized in a sentence-case ${m.kind}: add it to lint.properNouns if it is a name`, match: word },
+        {
+          message: `"${word}" is capitalized in a sentence-case ${m.kind}: add the word to lint.properNouns if the word is a name`,
+          match: word,
+        },
       ];
     },
   },
@@ -1028,7 +1031,9 @@ export const CORE_RULES = {
         // A period before another is an ellipsis, which `ellipsis` writes as one character.
         const pattern = new RegExp(`${after}${half.replace(/[.?]/, '\\$&')}${half === '.' ? '(?!\\.)' : ''} *`, 'gu');
         if (!text.variants.some((v) => new RegExp(pattern.source, 'u').test(v))) return [];
-        return [{ message: `${languageName(locale)} writes ${half} after its own text as ${full}`, match: pattern, fix: full }];
+        return [
+          { message: `${languageName(locale)} writes ${half} after ${languageName(locale)} text as ${full}`, match: pattern, fix: full },
+        ];
       });
     },
   },
@@ -1049,8 +1054,8 @@ export const CORE_RULES = {
       return [
         {
           message: across
-            ? `says what ${first.key} says, in the same role: move one into ${shared}.*, read it in both places, and remove the other`
-            : `says what ${first.key} says, in the same role: read ${first.key} where this is read, and remove this entry`,
+            ? `repeats ${first.key} in the same role: move one into ${shared}.*, read that entry in both places, and remove the other`
+            : `repeats ${first.key} in the same role: read ${first.key} where this entry is read, and remove this entry`,
           group: {
             key: first.key,
             message: `${others.length === 1 ? `${others[0]} says` : `${others.length} entries say`} this in the same role: ${
@@ -1416,12 +1421,17 @@ export function lint(messages: Message[], config: ResolvedConfig, catalog: reado
       const at = { key: message.key, file: message.file, locale: config.source, rule: 'allow', severity: 'error' as const };
       const rule = config.lint.rules[name];
       if (rule === undefined) {
-        findings.push({ ...at, message: `allow.${name} is not a rule: ${rules.map(([n]) => n).join(', ')}` });
+        findings.push({ ...at, message: `allow.${name} isn't a rule: ${rules.map(([n]) => n).join(', ')}` });
       } else if (severityOf(config, name, message) === 'off') {
         continue;
       } else if (!fired.has(name) && !unjudged.has(name)) {
         // Unsafe: the words it excused may be on their way back, or a judge yet to weigh them.
-        findings.push({ ...at, message: `allow.${name} exempts the entry from a rule it passes: remove it`, unallow: name, unsafe: true });
+        findings.push({
+          ...at,
+          message: `allow.${name} exempts the entry from a rule the entry passes: remove the exemption`,
+          unallow: name,
+          unsafe: true,
+        });
       } else if (REASON_NAME.test(why) && config.lint.reasons[why] === undefined) {
         const named = Object.keys(config.lint.reasons);
         findings.push({
