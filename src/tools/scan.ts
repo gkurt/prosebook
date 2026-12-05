@@ -133,6 +133,9 @@ export function looksLikeCode(text: string): boolean {
  * A run's text with each value's code taken out of its `${…}`, which stays as a token: the code is no words, so the
  * `&&` of `${a && b}` doesn't make a sentence a shell command.
  */
+/** A tag in a run's text, `<b>` or `</b>`, which `textOf` writes for an inline element. */
+export const TAG = /<\/?[a-z][\w-]*>/g;
+
 function holesEmptied(text: string): string {
   let out = '';
   for (let i = 0; i < text.length; i++) {
@@ -250,6 +253,71 @@ export function jsxText(value: string): string {
     out += i === lastNonEmpty ? trimmed : `${trimmed} `;
   });
   return out;
+}
+
+/** Elements that sit inside a sentence, and so become a tag in its message rather than ending it. */
+const INLINE = new Set([
+  'a',
+  'abbr',
+  'b',
+  'bdi',
+  'cite',
+  'code',
+  'del',
+  'dfn',
+  'em',
+  'i',
+  'ins',
+  'kbd',
+  'mark',
+  'q',
+  's',
+  'small',
+  'span',
+  'strong',
+  'sub',
+  'sup',
+  'time',
+  'u',
+  'var',
+]);
+export const isInline = (name: string) => INLINE.has(name) || /^[A-Z]\w*Link$|^Link$/.test(name);
+
+/**
+ * A self-closing element that holds a place in a sentence, `<br />` or a component, `<Days />`: an empty tag in its
+ * message where words stand on both sides of it. At a run's end it is layout, as an icon before a label is.
+ */
+export function isSlot(node: Node): boolean {
+  if (node.type !== 'JSXElement' || (node.openingElement as Node).selfClosing !== true) return false;
+  const name = (node.openingElement as Node).name as Node & { name?: string };
+  return name.type === 'JSXIdentifier' && (name.name === 'br' || /^[A-Z]/.test(name.name ?? ''));
+}
+
+/**
+ * Whether `child`, opening with a capital, starts a block of its own rather than going on with the run before it:
+ * an inline element glued to the word or the stop before it, as a label's hint is written, `Init commands` and a line
+ * break before `<span>A bash script…</span>`, or words glued so after one; or two elements stacked with only a line
+ * break between. JSX renders no space at a line break, which no sentence would be written with.
+ */
+export function startsBlock(run: readonly Node[], child: Node): boolean {
+  if (!/^\p{Lu}/u.test(shownText([child]))) return false;
+  const last = run.at(-1);
+  const lineBreak = last?.type === 'JSXText' && (last.value as string).includes('\n') && jsxText(last.value as string) === '';
+  if (child.type === 'JSXElement' && lineBreak && run.at(-2)?.type === 'JSXElement') return true;
+  if (child.type !== 'JSXElement' && last?.type !== 'JSXElement') return false;
+  return /[\p{L}\d.!?:]$/u.test(shownText(run));
+}
+
+/** JSX as it renders, roughly: its text and literals, each element's words, each value a stand-in. */
+function shownText(nodes: readonly Node[]): string {
+  return nodes
+    .map((n) => {
+      if (n.type === 'JSXText') return jsxText(n.value as string);
+      if (n.type === 'JSXElement') return shownText(n.children as Node[]);
+      const expr = n.expression as Node | undefined;
+      return expr?.type === 'Literal' && typeof expr.value === 'string' ? expr.value : expr?.type === 'JSXEmptyExpression' ? '' : '\u2063';
+    })
+    .join('');
 }
 
 /** Elements whose text is code, keys or markup, not prose: `<kbd>`, and components named for them, `<Kbd>`. */
@@ -392,7 +460,9 @@ export function hardcodedText(file: string, code: string, options: Pick<ScanOpti
   const reported = new Set<number>();
   const report = (node: Node, text: string, where: string, via: Hardcoded['via'], inside: readonly string[], phrase = false) => {
     const trimmed = text.replace(/\s+/g, ' ').trim();
-    if (!LETTER.test(trimmed) || looksLikeCode(holesEmptied(trimmed))) return;
+    // A run's tags are no words: `<code>npm i</code>` alone is still a command.
+    const words = via === 'jsx' && where === 'text' ? trimmed.replace(TAG, '') : trimmed;
+    if (!LETTER.test(words) || looksLikeCode(holesEmptied(words))) return;
     // A call's or a property's value may be a code, `new TeamError('not-found')`, `ORPCError('UNAUTHORIZED')`,
     // or a category, `message: 'messages'`.
     if (via !== 'jsx' && (IDENTIFIER.test(trimmed) || CAMEL.test(trimmed) || (via === 'call' && CONSTANT.test(trimmed)))) return;
@@ -428,31 +498,74 @@ export function hardcodedText(file: string, code: string, options: Pick<ScanOpti
     }
   };
 
-  // JSX text and the values between it, `restart from {clientName}.`, are one sentence: reported as one,
-  // each value a template's hole, so the lint reads it to its end.
+  // JSX text, the values between it and the inline elements in it, `restart from {clientName}.` and `the <b>optional</b>
+  // argument`, are one sentence: reported as one, each value a template's hole and each element a tag, as `extract`
+  // writes it, so the lint reads it to its end.
   const inRun = new Set<Node>();
+  const inSentence = (child: Node): boolean => {
+    if (child.type === 'JSXText') return true;
+    if (child.type === 'JSXExpressionContainer') return isRunValue(child.expression as Node, code);
+    if (child.type !== 'JSXElement') return false;
+    if (isSlot(child)) return true;
+    const name = (child.openingElement as Node).name as Node & { name?: string };
+    if ((child.openingElement as Node).selfClosing === true || name.type !== 'JSXIdentifier' || !isInline(name.name ?? '')) return false;
+    // An ending picked in code, `{name}{n > 1 ? 's' : ''}`, keeps its element out, as no sentence says it.
+    return (child.children as Node[]).every(
+      (c) => inSentence(c) && !(c.type === 'JSXExpressionContainer' && endingPick(c.expression as Node)),
+    );
+  };
+  const blank = (n: Node) =>
+    (n.type === 'JSXText' && jsxText(n.value as string).trim() === '') ||
+    (n.type === 'JSXExpressionContainer' && ((n.expression as Node).type === 'JSXEmptyExpression' || literalIn(n)?.trim() === ''));
+  // A key or code in a run, `<kbd>g</kbd>+<kbd>h</kbd>`, is no words: a shortcut is no sentence.
+  const hasWords = (n: Node): boolean =>
+    n.type === 'JSXText'
+      ? LETTER.test(n.value as string)
+      : n.type === 'JSXElement'
+        ? !isNonProse(String(((n.openingElement as Node).name as Node).name)) && (n.children as Node[]).some(hasWords)
+        : LETTER.test(literalIn(n) ?? '');
+  const textOf = (n: Node): string => {
+    if (n.type === 'JSXText') return jsxText(n.value as string);
+    if (n.type === 'JSXElement') {
+      const tag = (((n.openingElement as Node).name as Node).name as string).toLowerCase();
+      return `<${tag}>${(n.children as Node[]).map(textOf).join('')}</${tag}>`;
+    }
+    const expr = n.expression as Node;
+    return expr.type === 'JSXEmptyExpression' ? '' : (literalIn(n) ?? `\${${code.slice(expr.start, expr.end)}}`);
+  };
+  const consume = (n: Node) => {
+    inRun.add(n);
+    if (n.type === 'JSXElement') (n.children as Node[]).forEach(consume);
+  };
   const reportRuns = (children: Node[], inside: readonly string[]) => {
     let run: Node[] = [];
     const flush = () => {
-      const pieces = run;
+      // Slots at either end are layout, as an icon before a label is: the sentence is what stands between.
+      const edge = (n: Node) => blank(n) || isSlot(n);
+      const pieces = run.slice(
+        run.findIndex((n) => !edge(n)),
+        run.findLastIndex((n) => !edge(n)) + 1,
+      );
       run = [];
-      const words = pieces.filter((n) => n.type === 'JSXText' || literalIn(n) !== undefined);
-      if (!words.some((n) => LETTER.test(n.type === 'JSXText' ? (n.value as string) : literalIn(n)!))) return;
-      for (const n of pieces) inRun.add(n);
-      const text = pieces
-        .map((n) => {
-          if (n.type === 'JSXText') return jsxText(n.value as string);
-          const expr = n.expression as Node;
-          return expr.type === 'JSXEmptyExpression' ? '' : (literalIn(n) ?? `\${${code.slice(expr.start, expr.end)}}`);
-        })
-        .join('');
-      const first = pieces.find((n) => n.type !== 'JSXText' || (n.value as string).trim() !== '') ?? pieces[0]!;
-      report(first.type === 'JSXText' ? first : (first.expression as Node), text, 'text', 'jsx', inside);
+      // Elements alone are each their own text, as `<li><a href>Home</a></li>` is "Home", read inside each.
+      if (pieces.every((n) => n.type === 'JSXElement' || blank(n)) || !pieces.some(hasWords)) return;
+      pieces.forEach(consume);
+      const first = pieces[0]!;
+      report(
+        first.type === 'JSXExpressionContainer' ? (first.expression as Node) : first,
+        pieces.map(textOf).join(''),
+        'text',
+        'jsx',
+        inside,
+      );
     };
     for (const child of children) {
-      if (child.type === 'JSXText' || (child.type === 'JSXExpressionContainer' && isRunValue(child.expression as Node, code)))
-        run.push(child);
-      else flush();
+      if (!inSentence(child)) {
+        flush();
+        continue;
+      }
+      if (startsBlock(run, child)) flush();
+      run.push(child);
     }
     flush();
   };
@@ -465,7 +578,8 @@ export function hardcodedText(file: string, code: string, options: Pick<ScanOpti
       if (opening.name.type === 'JSXIdentifier' && isNonProse(opening.name.name ?? '')) prose = false;
       inside = [...around, elementName(opening.name)];
     }
-    if ((node.type === 'JSXElement' || node.type === 'JSXFragment') && prose) reportRuns(node.children as Node[], inside);
+    if ((node.type === 'JSXElement' || node.type === 'JSXFragment') && prose && !inRun.has(node))
+      reportRuns(node.children as Node[], inside);
     if (node.type === 'JSXExpressionContainer' && prose && !inRun.has(node)) reportShown(node.expression as Node, 'text', 'jsx', inside);
     if (node.type === 'JSXAttribute') {
       const name = node.name as Node & { name?: string };

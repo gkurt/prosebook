@@ -15,6 +15,7 @@ import { pickOf, scan, unscanned, unwrapped, whereOf, type Hardcoded, type Node 
 
 /** A template's `${…}`, read as a placeholder named for the value it shows, so `${user.name}` says `{name}`. */
 const HOLE = /\$\{([^}]*)\}/g;
+const TAG_OR_TEXT = /<\/?[a-z][\w-]*>|([^<]+|<)/g;
 
 /** Text in code or a doc as an ICU message, and what each placeholder stands for, as written. */
 export interface Scanned {
@@ -30,7 +31,7 @@ export interface Scanned {
  * hole picking between two strings is a choice: `${n === 1 ? 'hop' : 'hops'}` a plural on `n`, any
  * other test a select, so the lint reads each arm. The same expression twice is one placeholder.
  */
-export function messageOf(text: string): Scanned {
+export function messageOf(text: string, tags = false): Scanned {
   const args = new Map<string, string>();
   const sources = new Map<string, string>();
   const nameFor = (base: string, source: string, type: string) => {
@@ -40,10 +41,13 @@ export function messageOf(text: string): Scanned {
     sources.set(name, source);
     return name;
   };
+  // A run's inline elements, `<b>optional</b>`, are its message's tags; any other text is escaped.
+  const literal = (s: string) =>
+    tags ? s.replace(TAG_OR_TEXT, (whole, words?: string) => (words === undefined ? whole : escaped(words))) : escaped(s);
   let out = '';
   let at = 0;
   for (const hole of text.matchAll(HOLE)) {
-    out += escaped(text.slice(at, hole.index));
+    out += literal(text.slice(at, hole.index));
     at = hole.index + hole[0].length;
     const source = hole[1]!.trim();
     const expr = expressionOf(source);
@@ -63,9 +67,17 @@ export function messageOf(text: string): Scanned {
       out += `{${name}, select, true {${escaped(yes)}} other {${escaped(no)}}}`;
     }
   }
-  out += escaped(text.slice(at));
+  out += literal(text.slice(at));
   const holes = new Map([...sources].map(([name, source]) => [name, `\${${source}}`]));
-  return { text: out, ast: parseMessage(out), args, holes };
+  let ast: ReturnType<typeof parseMessage>;
+  try {
+    ast = parseMessage(out);
+  } catch (e) {
+    // Text that only looks like tags, `&lt;b&gt;` decoded, is text.
+    if (tags) return messageOf(text);
+    throw e;
+  }
+  return { text: out, ast, args, holes };
 }
 
 /** In a doc's prose, what isn't words: a code span, `` `npm install` ``, and a bare URL. */
@@ -329,7 +341,8 @@ export function scannedMessages(config: ResolvedConfig, places: readonly Hardcod
   }
   return [...byText.values()].map(({ role, at }) => {
     const [first] = at as [Hardcoded];
-    const { text, ast, args, holes } = first.via === 'doc' ? docMessageOf(first.text) : messageOf(first.text);
+    const { text, ast, args, holes } =
+      first.via === 'doc' ? docMessageOf(first.text) : messageOf(first.text, first.via === 'jsx' && first.where === 'text');
     return {
       key: first.text,
       area: '',

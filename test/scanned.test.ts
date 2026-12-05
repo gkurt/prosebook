@@ -92,6 +92,23 @@ describe('text in code as entries', () => {
     expect(messages.map((m) => m.places!.map((p) => p.line))).toEqual([[1, 2], [3]]);
     expect(messages.every((m) => m.key === 'Click here')).toBe(true);
   });
+
+  test("a JSX run's inline elements are its message's tags, and a < in other text is text", () => {
+    const place = (text: string, via: 'jsx' | 'call') => ({
+      file: 'A.tsx',
+      line: 1,
+      column: 1,
+      text,
+      where: via === 'jsx' ? 'text' : 'toast',
+      via,
+    });
+    const [run, call] = scannedMessages(resolveConfig('.', {}), [
+      place('It takes an <b>optional</b> argument, ${name}.', 'jsx'),
+      place('Use <b> for bold', 'call'),
+    ]);
+    expect(run!.text).toBe('It takes an <b>optional</b> argument, {name}.');
+    expect(call!.text).toBe("Use '<'b> for bold");
+  });
 });
 
 const ROLES = `export function Cart() {

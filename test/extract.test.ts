@@ -389,6 +389,35 @@ export default async function Footer({ year }: { year: number }) {
     ]);
   });
 
+  test('a line break or a component between words is an empty tag in the sentence, and renders as before', async () => {
+    const SLOTS = [
+      'const Days = () => <b>30</b>;',
+      'const PlusIcon = () => <svg />;',
+      'export function Plan() {',
+      '  return (',
+      '    <div>',
+      '      <p>Line one<br />line two, renewed in <Days /> days.</p>',
+      '      <button type="button"><PlusIcon /> Add user</button>',
+      '    </div>',
+      '  );',
+      '}',
+    ].join('\n');
+    const config = fixture({ 'src/Before.tsx': SLOTS, 'src/After.tsx': SLOTS });
+    const plan = await planExtract(config, [join(config.root, 'src', 'After.tsx')], { area: 'plan', types: false });
+    expect(plan.files[0]!.extractions.map((x) => `${x.message} → ${x.replacement}`)).toEqual([
+      'Line one<br></br>line two, renewed in <days></days> days. → <Text id="plan.line-one-line-two" values={{ br: () => <br />, days: () => <Days /> }} />',
+      'Add user → <Text id="plan.add-user" />',
+    ]);
+    applyExtract(config, plan);
+    generate(config);
+    const { catalog } = (await import(join(config.out, 'index.ts'))) as { catalog: Catalog };
+    const render = (Component: ComponentType) =>
+      renderToStaticMarkup(createElement(CopyProvider, { copy: createCopy(catalog) }, createElement(Component)));
+    const { Plan: Before } = (await import(join(config.root, 'src', 'Before.tsx'))) as { Plan: ComponentType };
+    const { Plan: After } = (await import(join(config.root, 'src', 'After.tsx'))) as { Plan: ComponentType };
+    expect(render(After)).toBe(render(Before));
+  });
+
   test('a key is reused for the same words in the same role only', async () => {
     const config = fixture({
       'copy/catalog/find.yaml': [

@@ -1594,7 +1594,11 @@ and stories are left out of the rest, and their helpers (`A.spec.helper.tsx`, `b
 them and mocks (`__tests__`, `__mocks__`, `mocks`, `testing`, `fixtures`), tools' configs (`*.config.*`) and `eslint-rules`; mark a deliberate literal with `prosebook-ignore` on its line or the line above.
 `scan.dirs` names the folders read (`src` unset), or single files: `['src', 'desktop/app.config.ts']`.
 JSX is read in `.jsx` and `.tsx` files and in `.js` files that hold it, as Create React App writes components. A file that
-doesn't parse is named, with the parser's error, as its text past that isn't read.
+doesn't parse is named, with the parser's error, as its text past that isn't read. A sentence is found whole, as
+`extract` writes it: its values and its inline elements (`<a>`, `<b>`, `<code>`, `<kbd>`, `<Link>`) are in it, each element
+a tag, and a `<br />` or a component between its words an empty tag: `<code>useForm</code> takes an <b>optional</b>
+argument.` A component at either end, as an icon before a label, is left out, and so is a block JSX renders with no
+space before it, a capital glued by a line break.
 
 ```ts
 scan: {
@@ -1791,7 +1795,8 @@ profile.hi-read-the-terms:
   en: Hi {name}, read the <a>terms of <b>sale</b></a>.
 ```
 
-- Whole sentences, not fragments: text, simple expressions and inline elements in one element become one message.
+- Whole sentences, not fragments: text, simple expressions and inline elements in one element become one message, a
+  `<br />` or a component between the words an empty tag (`Renews in <days></days> days.`, given `days: () => <Days />`).
 - The area is the file's name in kebab case (`CartPanel.tsx` → `cart-panel`). `extract: { shared: 'common' }` gathers words every
   feature says (`Cancel`) in one area.
 - `kind` and `surface` come from the element (`<button>` an action, `<h2>` a heading).

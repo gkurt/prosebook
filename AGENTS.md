@@ -306,9 +306,10 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   (`IDENTIFIER`, `CAMEL`, and a call's `CONSTANT`), an options object's property naming no text read only as a phrase
   (`PHRASE`), each place reported once, none of it in tests or stories, their helpers and folders, mocks, tools'
   configs or lint rules (`NOT_APP`, by path). A call is named by its whole name, or its root one level down (`toast.error`,
-  not `toast.classList.replace`), `window.`, `globalThis.` and `self.` read past (`GLOBALS`). An element's run of text and values (`isRunValue`: `{name}`, or `pickOf`'s
-  ternary between two strings) is one string,
-  each value a template's hole, as `jsxText` renders it, with `decodeEntities`, since oxc leaves `&nbsp;`
+  not `toast.classList.replace`), `window.`, `globalThis.` and `self.` read past (`GLOBALS`). An element's run of text, values (`isRunValue`: `{name}`, or `pickOf`'s
+  ternary between two strings) and inline elements (`isInline`, shared with `extract`; a self-closing `<br />` or
+  component between words, `isSlot`, an empty tag) is one string, ended where `startsBlock` says JSX renders a new block,
+  each value a template's hole and each element a tag (`TAG`, which `messageOf` keeps as the message's), as `jsxText` renders it, with `decodeEntities`, since oxc leaves `&nbsp;`
   as written; `extract` reads JSX text through the same `jsxText`. `looksLikeCode` keeps IDs, hosts,
   commands and utility classes (`isClassList`) out, `CLASS_CALLS` and `CLASS_ATTRIBUTES` what builds
   classes, and `isNonProse` `<kbd>` and `<Kbd>`. `unseenReads`: reads whose key a pruned build

@@ -17,7 +17,18 @@ import { CatalogError, KEY_PATTERN, loadCatalog, SCHEMA_LINE } from './catalog.t
 import type { ResolvedConfig } from './config.ts';
 import { parseMessage, TYPE, type MessageFormatElement } from './icu.ts';
 import { singularOf } from './lint.ts';
-import { endingPick, isNonProse, jsxText, langOf, looksLikeCode, shownLiterals, sourceFiles } from './scan.ts';
+import {
+  endingPick,
+  isInline,
+  isNonProse,
+  isSlot,
+  jsxText,
+  langOf,
+  looksLikeCode,
+  shownLiterals,
+  sourceFiles,
+  startsBlock,
+} from './scan.ts';
 import { writeMessage } from './syntax.ts';
 import { syntaxKind, typescriptOracle, type Span, type ValueInfo, type ValueKind } from './types.ts';
 
@@ -76,33 +87,6 @@ export interface ExtractPlan {
 
 const MODULE = 'prosebook/react';
 const LETTER = /\p{L}/u;
-
-/** Elements that sit inside a sentence, and so become a tag in its message rather than ending it. */
-const INLINE = new Set([
-  'a',
-  'abbr',
-  'b',
-  'bdi',
-  'cite',
-  'del',
-  'dfn',
-  'em',
-  'i',
-  'ins',
-  'kbd',
-  'mark',
-  'q',
-  's',
-  'small',
-  'span',
-  'strong',
-  'sub',
-  'sup',
-  'time',
-  'u',
-  'var',
-]);
-const isInline = (name: string) => INLINE.has(name) || /^[A-Z]\w*Link$|^Link$/.test(name);
 
 /** Elements whose text has an obvious kind and surface. */
 const ROLES: Record<string, [kind: string, surface: string]> = {
@@ -192,7 +176,8 @@ function wordsOf(message: string): string {
     elements
       .map((el) => {
         if (el.type === TYPE.literal) return el.value;
-        if (el.type === TYPE.tag) return read(el.children);
+        // An empty tag is a slot, `<br></br>`, between words.
+        if (el.type === TYPE.tag) return el.children.length === 0 ? ' ' : read(el.children);
         if (el.type === TYPE.plural || el.type === TYPE.select) return read(el.options.other?.value ?? []);
         return ' ';
       })
@@ -545,7 +530,7 @@ function planFile(path: string, ctx: Context): FilePlan {
         flush();
         continue;
       }
-      if (startsBlock(child, run.at(-1))) flush();
+      if (startsBlock(run, child)) flush();
       run.push(child);
     }
     flush();
@@ -581,22 +566,12 @@ function planFile(path: string, ctx: Context): FilePlan {
     }
   };
 
-  /**
-   * An inline element glued to the word before it that opens with a capital, as a label's hint is
-   * written, `Init commands` and a line break before `<span>A bash script…</span>`: JSX renders no
-   * space there, which no sentence would be written with, so it is a block of its own.
-   */
-  const startsBlock = (child: Node, before: Node | undefined) => {
-    if (child.type !== 'JSXElement' || before?.type !== 'JSXText') return false;
-    const first = (child.children as Node[]).find((c) => c.type === 'JSXText' && jsxText(c.value as string).trim() !== '');
-    return /[\p{L}\d]$/u.test(jsxText(before.value as string)) && first !== undefined && /^\s*\p{Lu}/u.test(jsxText(first.value as string));
-  };
-
   const inlineable = (child: Node): boolean => {
     if (child.type === 'JSXText') return true;
     if (child.type === 'JSXExpressionContainer')
       return simple(child.expression as Node) || pluralTernary(child.expression as Node) !== undefined;
     if (child.type === 'JSXElement') {
+      if (isSlot(child)) return true;
       const name = elementName(child);
       if (name === undefined || child.openingElement.selfClosing || !isInline(name)) return false;
       return (child.children as Node[]).every(inlineable);
@@ -607,9 +582,11 @@ function planFile(path: string, ctx: Context): FilePlan {
   const extractRun = (run: Node[], parentName: string | undefined, textOnly = false) => {
     // Whitespace at either end stays where it is, so the layout around the run is unchanged: text,
     // and `{' '}`, which is how a space is written before a line break.
+    // A slot at either end is layout too, an icon before a label: only one between words is the sentence's.
     const blank = (n: Node) =>
       (n.type === 'JSXText' && jsxText(n.value as string).trim() === '') ||
-      (n.type === 'JSXExpressionContainer' && literalText(n.expression as Node)?.trim() === '');
+      (n.type === 'JSXExpressionContainer' && literalText(n.expression as Node)?.trim() === '') ||
+      isSlot(n);
     const from = run.findIndex((n) => !blank(n));
     if (from === -1) return;
     const nodes = run.slice(from, run.findLastIndex((n) => !blank(n)) + 1);
@@ -643,6 +620,11 @@ function planFile(path: string, ctx: Context): FilePlan {
         const base = tag;
         for (let n = 2; tags.has(tag) || values.has(tag); n++) tag = `${base}${n}`;
         tags.add(tag);
+        // A slot, `<br />` or `<Days />`, is an empty tag: the element where the message puts it.
+        if (node.openingElement.selfClosing === true) {
+          values.set(tag, `() => ${code.slice(node.start, node.end)}`);
+          return `<${tag}></${tag}>`;
+        }
         const open = code.slice(node.openingElement.start, node.openingElement.end);
         const close = code.slice(node.closingElement.start, node.closingElement.end);
         values.set(tag, `(chunks) => ${open}{chunks}${close}`);

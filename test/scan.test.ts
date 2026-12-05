@@ -365,6 +365,34 @@ test("a value's code doesn't make its sentence code: its && is no shell command"
   expect(hardcodedText('G.tsx', '<code>npm i && npm test</code>;', { attributes: [] })).toEqual([]);
 });
 
+test('a sentence goes on through its inline elements, each a tag, and through a slot between its words', () => {
+  const code = `
+export const A = ({ n }) => (
+  <section>
+    <p><code>useForm</code> is a custom hook for managing forms. It takes one object as an <b>optional</b> argument.</p>
+    <p>Or <Link href="/pricing">start on the free plan.</Link></p>
+    <p>Line one<br />line two, renewed in <Days /> days.</p>
+    <Button><PlusIcon /> Add user</Button>
+    <li><a href="/">Home</a></li>
+    <p>
+      Saved.
+      <a href="/undo">Undo</a>
+    </p>
+  </section>
+);`;
+  expect(hardcodedText('A.tsx', code, { attributes: [] }).map((h) => `${h.line}:${h.column} ${h.text}`)).toEqual([
+    '4:8 <code>useForm</code> is a custom hook for managing forms. It takes one object as an <b>optional</b> argument.',
+    '5:8 Or <link>start on the free plan.</link>',
+    '6:8 Line one<br></br>line two, renewed in <days></days> days.',
+    // A slot at either end is layout, and an element alone its own text.
+    '7:26 Add user',
+    '8:21 Home',
+    // A link glued by a line break to the stop before it is a block of its own.
+    '10:7 Saved.',
+    '11:23 Undo',
+  ]);
+});
+
 test("a word's ending picked in code is no text: `{n > 1 ? 's' : ''}`", () => {
   const code = "export const B = ({ name, n }) => <p><span>{name}{n > 1 ? 's' : ''}</span>{' '}selected {ok ? 'Yes' : ''}</p>;";
   expect(hardcodedText('B.tsx', code, { attributes: [] }).map((h) => h.text)).toEqual(["selected ${ok ? 'Yes' : ''}"]);
