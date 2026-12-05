@@ -1,3 +1,123 @@
+## prosebook@0.36.0
+
+### `import` writes each file once, so thousands of keys take a moment, not a minute
+
+### i18next's `{{x}}`, numbered tags and `$t()`, a plain `{count}` beside its plural, and a translation dropping its plural each get an error that says the fix
+
+### A lazy locale builds in an unminified Vite SSR build, such as SvelteKit's
+
+### `scan` is more precise about calls, logs, test folders and dates
+
+A call counts by its root only one level down, so `toast.classList.replace(…)` is no toast. `window.alert`, `window.confirm` and `Alert.alert` count. Logs (`log`, `logger`, `console`, `Sentry`) are passed by unless `scan.skipCalls` says otherwise. `__tests__`, `__mocks__`, `mocks`, `testing` and `fixtures` folders, `*-test.*` files, tools' configs and `eslint-rules` aren't read. `toDateString()` and `toTimeString()` are formatting in code, and `Math.round(n)` before a unit is named as the value, found once.
+
+### `scan` and `lint` read JSX in `.js` files, and name the files they can't parse
+
+### `init` in a project with no `src` scans from its root and generates into `copy/generated`
+
+### A draft context, as `extract` writes it, isn't linted
+
+The catalog already warns of it until it's rewritten.
+
+### A translation named as no locale is, `de_DE`, is refused with the tag to name it, at load and on `import`
+
+### scan finds a sentence whole across its inline elements, each a tag, as extract writes it; extract makes a `<br />` or a component between words an empty tag
+
+### `scan` with no catalog lists formatting done in code
+
+`--strict` fails on it and `--format sarif` lists it, and the counts say `1 string`.
+
+### A catalog edit updates the page in place beside Tailwind v4, which reloaded it
+
+### `extract` writes server reads in server components
+
+An `async` component, or one in a Next app's `app` folder in a file with no `"use client"`, reads `t` and `rich` from the app's `createServerCopy` reader in place of `useCopy()` and `<Text>`, which fail there.
+
+### The copy inspector opens in Vue and Svelte apps on Vite
+
+### `prosebook/react` runs on React 18
+
+It crashed there on React 19's `use`.
+
+### prosebook takes TypeScript 5 and up
+
+Its types check on TypeScript 5.0. Only `extract` reads types through TypeScript 7, and without it reads the syntax.
+
+### `formatted-by-hand` reads `{count}M` as millions, not minutes
+
+### `scan` reads a JSX sentence whose value holds `&&`
+
+Only its words are tested for code, not its values'.
+
+### `init` in a Next.js app writes `importExtension: ''` in the config, so the first `next build` doesn't fail on it
+
+### `quotes` passes an attribute written in the text, `rel="me"`, which its fix rewrote
+
+### `extract` keeps a no-break space at a run's ends and a picked literal's own spaces
+
+### `prosebook/prose`: Prose, Slashy's writing model, as a judge and a translator
+
+`proseJudge()` answers the guidelines' questions and rewrites an entry that breaks one; `proseTranslator()` is a `translate.model`. Both ask Prose's API with `fetch`, with no `ai` package, read `SLASHY_API_KEY`, and take `references`, samples of the copy's voice Prose matches.
+
+### `extract` types placeholders through the projects a solution-style `tsconfig.json` references
+
+As `npm create vite` writes it. It names the files no project holds, whose placeholders the code alone typed.
+
+### `init` adds the integration in the run that installs deictic
+
+It finds deictic by path, which Node's cache of the failed lookup hid, and trusts what landed over the install's exit code, as pnpm 11 exits non-zero over ignored build scripts.
+
+### `duplicate` takes entries with no kind or surface as one role only where their translations agree
+
+### `lint --strict` fails on warnings too, `voice/pointing` passes words in double quotes, and `voice/colon-clause` passes a colon before a list of five or more items
+
+The tools' own messages name what they point at: `remove the entry`, `add the word to lint.properNouns`, `repeats app.save in the same role`.
+
+### extract types placeholders through the project's TypeScript 5 or 6 too, and names the version it read
+
+A value of strings and numbers both is given as `String(x)`, so the app still type-checks.
+
+### A bad option is said in a line, `--version` says the version, and an option the command doesn't read is refused
+
+### `check` ends naming the steps that failed
+
+### With no config, lint asks for one before `approve`, and says under `--docs` that it reads the docs
+
+Its likely names are counted by the strings they stand in, not their places.
+
+### `init` offers `extract` only where there is JSX, and `extract` says it leaves a named `.vue` or `.svelte` file as it is
+
+`init`'s Vite snippet no longer assumes React, and its links point to the integrations in API.md.
+
+### `lint --docs --fix` writes the safe fixes into the Markdown, and `voice/colon-clause` reads the docs
+
+`path` is off in the docs, `no-em-dash` passes a list item opening with its term, and a contraction of `DO NOT` stays upper case.
+
+### `migrate` writes MF1 and MF2 that read back as the same message
+
+An apostrophe ending an arm, or next to braces or tags, keeps its meaning in MF1. A quote before `|`, or before `#` outside a plural, no longer hides a `{x, list}` after it. MF2 writes a plain `{count}` next to its plural as `:string`, gives each selector's keys in one order, and reads an ordinal's offset as ordinal. `{d, date}` becomes `:date` and back as the same date. A skeleton's `scale/100`, which the formatter drops, is reported with the fix.
+
+### `sentence-case` passes names cased past their first letter and code names, `GitHub` and `Client.Link`, and starts a sentence past an emoji or a `[Label]`
+
+### A word's ending picked in code, `{n > 1 ? 's' : ''}`, is no text to `scan`, and `extract` leaves it with a warning to make the sentence a plural
+
+### `createServerCopy`'s `rich` returns one React node, each element in it keyed
+
+It returned the parts as an array, which React warned about.
+
+### `whitespace` reads an empty tag, `Active <time></time> ago`, as the slot it is
+
+### One `lint --fix` makes every fix `path` and `contractions` find
+
+A path with two kinds of separator is spaced in one run. `Do not … DO NOT` becomes `Don't … DON'T`. In the docs, `lint --docs --fix` places fixes past footnote marks, emphasis, escapes and links, in list items and table cells alike, in a paragraph with an apostrophe, and in a phrase said more than once.
+
+### The docs reader skips `<script>`, `<style>` and MDX exports with blank lines, reads MDX comments and containers, and leaves `formatted-by-hand` off
+
+In MDX, `{/* prosebook-ignore */}` works as `<!-- -->` does, and a heading's `{/* #id */}` is no words. A container's `:::warning Title` gives its title as a heading. `fronted-modifier` says a placeholder in the opening as written.
+
+### `plural-one` passes a written `1` in a translation whose language says one for 1 alone, and a language ICU has no plural rules for is held to none
+
+### scan reads a component's text props (`text`, `heading`, `content`, `buttonText`, …) and the labels of menu and option records in `.ts` files
+
 ## prosebook@0.35.0
 
 ### The copy inspector's popup keeps the page's scroll (deictic 0.12.1)
