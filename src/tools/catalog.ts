@@ -280,6 +280,20 @@ function readEntry(
   };
 }
 
+/** Why a translation's locale isn't one `Intl` reads, with its name as a BCP 47 tag: nothing where it is. */
+export function notALocale(locale: string): string | undefined {
+  const read = (tag: string) => {
+    try {
+      return Intl.getCanonicalLocales(tag)[0];
+    } catch {
+      return undefined;
+    }
+  };
+  if (read(locale) !== undefined) return undefined;
+  const tag = read(locale.replaceAll('_', '-'));
+  return `${locale} isn't a locale's name, which is a BCP 47 tag: ${tag === undefined ? 'name it as one, as de-DE' : `name it ${tag}`}`;
+}
+
 function readLocales(
   config: ResolvedConfig,
   byKey: Map<string, Message>,
@@ -310,6 +324,12 @@ function readLocales(
   files.delete(config.source);
 
   for (const [locale, paths] of files) {
+    const unnamed = notALocale(locale);
+    if (unnamed !== undefined) {
+      for (const path of paths) problems.push({ severity: 'error', file: rel(path), message: unnamed });
+      files.delete(locale);
+      continue;
+    }
     for (const path of paths) {
       const file = rel(path);
       const error = (message: string, key?: string) => problems.push({ severity: 'error', file, key, message });

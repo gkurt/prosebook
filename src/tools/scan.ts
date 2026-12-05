@@ -399,6 +399,7 @@ export function hardcodedText(file: string, code: string, options: Pick<ScanOpti
   };
   // A template's text is its words, so `${a} ${b}` is none; it is shown as written, placeholders and all.
   const reportShown = (expr: Node | undefined, where: string, via: Hardcoded['via'], inside: readonly string[] = [], phrase = false) => {
+    if (via === 'jsx' && expr !== undefined && endingPick(expr)) return;
     for (const node of shownLiterals(expr)) {
       if (node.type === 'Literal') {
         report(node, via === 'jsx' ? decodeEntities(node.value as string) : (node.value as string), where, via, inside, phrase);
@@ -590,6 +591,15 @@ export function pickOf(node: Node): { test: Node; arms: [string, string] } | und
   const yes = plainString(n.consequent as Node);
   const no = plainString(n.alternate as Node);
   return yes === undefined || no === undefined ? undefined : { test: unwrapped(n.test as Node), arms: [yes, no] };
+}
+
+/**
+ * A pick between a word's endings, `{n > 1 ? 's' : ''}`, glued to a value or a word: no words, but a plural made in
+ * code, which a message says with a plural, never with an entry of its own.
+ */
+export function endingPick(node: Node): boolean {
+  const pick = pickOf(node);
+  return pick !== undefined && pick.arms.every((a) => /^\p{Ll}{0,2}$/u.test(a)) && pick.arms.some((a) => a !== '');
 }
 
 /** A JSX element's name, the last part of a member's: `Dialog.Title` is `Title`, `svg:title` is `title`. */

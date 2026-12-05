@@ -219,7 +219,8 @@ function renderAs(elements: MessageFormatElement[], arm: string | null): string 
     if (el.type === TYPE.literal) {
       out += el.value;
     } else if (el.type === TYPE.tag) {
-      out += VERBATIM_TAGS.has(el.value) ? HOLE : renderAs(el.children, arm);
+      // A tag with no children is a slot the app fills, `Active <time></time> ago`: a value, as a placeholder is.
+      out += VERBATIM_TAGS.has(el.value) || el.children.length === 0 ? HOLE : renderAs(el.children, arm);
     } else if (el.type === TYPE.plural || el.type === TYPE.select) {
       const option = arm === null ? undefined : (el.options[arm] ?? el.options['other']);
       out += option === undefined ? HOLE : renderAs(option.value, arm);
@@ -308,11 +309,21 @@ const listed = (variants: string[], list: string[]) => list.filter((w) => varian
 
 const unquoted = (token: string) => token.replace(/^[("'“‘]+|[)"'”’.,:;!?]+$/g, '');
 
+/** A name by its case or a code name by its dot, never a word capitalized by mistake: `GitHub`, `Client.Link`. */
+const NAMED = /^.\p{L}*\p{Lu}|\p{L}\.\p{L}/u;
+
 function capitalizedWord(text: string, proper: Set<string>): string | undefined {
   const parts = text.split(/\s+/).filter(Boolean);
-  for (let i = 1; i < parts.length; i++) {
+  // The sentence starts at its first word: past an emoji, and past a label in brackets, `[Beta] Export data`.
+  let first = parts.findIndex((p) => /\p{L}/u.test(p));
+  if (parts[first]?.startsWith('[') === true) {
+    const closed = parts.findIndex((p, i) => i >= first && p.endsWith(']'));
+    if (closed !== -1) first = parts.findIndex((p, i) => i > closed && /\p{L}/u.test(p));
+  }
+  if (first === -1) return undefined;
+  for (let i = first + 1; i < parts.length; i++) {
     const word = unquoted(parts[i]!);
-    if (!/^\p{Lu}\p{Ll}/u.test(word) || proper.has(word)) continue;
+    if (!/^\p{Lu}\p{Ll}/u.test(word) || proper.has(word) || NAMED.test(word)) continue;
     if (/[.:?!]["')]*$/.test(parts[i - 1]!)) continue;
     return word;
   }
@@ -897,6 +908,8 @@ export const CORE_RULES = {
       const said = new Map<string, Report>();
       for (const v of text.variants) {
         for (const m of v.matchAll(QUOTED)) {
+          // An attribute the reader types as written, `rel="me"`, is code, not a quotation.
+          if (v[m.index - 1] === '=') continue;
           const inner = m.slice(1).find((g) => g !== undefined)!;
           const right = `${open}${inner.trim()}${close}`;
           // The spaces inside French guillemets are `french-spacing`'s to find.

@@ -9,6 +9,7 @@ import {
   definePlugin,
   generate,
   HOLE,
+  importTranslations,
   lint,
   loadCatalog,
   loadConfig,
@@ -41,6 +42,23 @@ describe('catalog checks', () => {
     const catalog = loadCatalog(config);
     expect(catalog.messages.map((m) => m.key)).toEqual(['app.hello', 'app.title']);
     expect(catalog.messages[0]!.args).toEqual(new Map([['name', 'string']]));
+  });
+
+  test("a translation named as no locale is, de_DE, is refused with the tag's name, at load and on import", () => {
+    const config = fixture(
+      { 'copy/catalog/app.yaml': 'app.title: My app\n', 'copy/locales/de_DE.yaml': 'app.title: Meine App\n' },
+      { require: [] },
+    );
+    const catalog = loadCatalog(config, undefined, { partial: true });
+    expect(catalog.locales).not.toContain('de_DE');
+    expect(catalog.problems).toContainEqual({
+      severity: 'error',
+      file: 'copy/locales/de_DE.yaml',
+      message: "de_DE isn't a locale's name, which is a BCP 47 tag: name it de-DE",
+    });
+    expect(importTranslations(config, 'pt_BR', 'app.title: Meu app\n').problems.map((p) => p.message)).toEqual([
+      "pt_BR isn't a locale's name, which is a BCP 47 tag: name it pt-BR",
+    ]);
   });
 
   test('keys, areas and fields', () => {
@@ -320,6 +338,25 @@ describe('lint', () => {
     ].join('\n');
     expect(findings(yaml).filter((f) => f.includes('sentence-budget'))).toEqual([
       'app.c [sentence-budget] a state is 1 sentence(s) at most, and this is 2',
+    ]);
+  });
+
+  test('an empty tag is a slot the app fills, so the spaces around it are single', () => {
+    const yaml =
+      'app.a:\n  kind: state\n  context: A row.\n  en: "Active <time></time> ago"\napp.b:\n  kind: state\n  context: A row.\n  en: "Active  <b>now</b>"';
+    expect(findings(yaml).filter((f) => f.includes('[whitespace]'))).toEqual(['app.b [whitespace] no leading, trailing or doubled spaces']);
+  });
+
+  test('sentence case passes names cased past their first letter, code names, and the words after a leading emoji or label', () => {
+    const yaml = [
+      'app.a:\n  kind: action\n  context: A button.\n  en: Share on LinkedIn or GitHub',
+      'app.b:\n  kind: action\n  context: A button.\n  en: Render with Client.Link',
+      'app.c:\n  kind: action\n  context: A button.\n  en: 🚀 Deploy now',
+      'app.d:\n  kind: action\n  context: A button.\n  en: "[Beta] Export data"',
+      'app.e:\n  kind: action\n  context: A button.\n  en: "[Beta] Export Data"',
+    ].join('\n');
+    expect(findings(yaml, { extends: 'strict' }).filter((f) => f.includes('sentence-case'))).toEqual([
+      'app.e [sentence-case] "Data" is capitalized in a sentence-case action: add it to lint.properNouns if it is a name',
     ]);
   });
 
@@ -953,6 +990,11 @@ describe('lint', () => {
       'zh app.d ["。"]',
       'zh app.d ["："]',
     ]);
+  });
+
+  test('quotes pass an attribute written in the text, which the reader types as it is', () => {
+    const found = translated({ 'app.a': 'Add rel="me" to the link' }, { de: 'app.a: Füge rel="me" zum Link hinzu\n' });
+    expect(shown(found.filter((f) => f.rule === 'quotes'))).toEqual([]);
   });
 
   test('lint.quotes sets the marks per locale, and must be pairs', async () => {

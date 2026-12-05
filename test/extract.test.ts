@@ -51,6 +51,16 @@ const TSCONFIG = JSON.stringify({
 });
 
 describe('prosebook extract', () => {
+  test("a word's ending picked in code is no entry, but a sentence left with a warning", async () => {
+    const code = "export const B = ({ entityName, n }) => <p><span>{entityName}{n > 1 ? 's' : ''}</span> selected</p>;\n";
+    const config = fixture({ 'src/Bulk.tsx': code });
+    const plan = await planExtract(config, [join(config.root, 'src', 'Bulk.tsx')], { area: 'bulk', types: false });
+    expect(plan.files[0]!.extractions.map((x) => x.message)).toEqual(['selected']);
+    expect(plan.files[0]!.warnings.map((w) => w.replace(/^\S+ /, ''))).toEqual([
+      "{n > 1 ? 's' : ''} picks a word's ending in code, which no other language makes so: make the sentence a plural; left as it is",
+    ]);
+  });
+
   test('the rewritten component renders exactly what the hardcoded one did', async () => {
     const config = fixture(
       {

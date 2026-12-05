@@ -17,7 +17,7 @@ import { CatalogError, KEY_PATTERN, loadCatalog, SCHEMA_LINE } from './catalog.t
 import type { ResolvedConfig } from './config.ts';
 import { parseMessage, TYPE, type MessageFormatElement } from './icu.ts';
 import { singularOf } from './lint.ts';
-import { isNonProse, jsxText, langOf, looksLikeCode, shownLiterals } from './scan.ts';
+import { endingPick, isNonProse, jsxText, langOf, looksLikeCode, shownLiterals } from './scan.ts';
 import { writeMessage } from './syntax.ts';
 import { syntaxKind, typescriptOracle, type Span, type ValueInfo, type ValueKind } from './types.ts';
 
@@ -509,12 +509,14 @@ function planFile(path: string, ctx: Context): FilePlan {
     // Words code picks, `{ok ? 'fine' : 'broken'}`: beside other words they would leave fragments, so
     // the sentence stays as it is; standing alone, each word it can pick is an entry.
     const pickers = children.filter(picksWords);
-    if (pickers.length > 0 && children.some((c) => !pickers.includes(c) && inlineable(c) && hasWords(c))) {
+    const endings = pickers.filter((p) => endingPick(p.expression as Node));
+    if (endings.length > 0 || (pickers.length > 0 && children.some((c) => !pickers.includes(c) && inlineable(c) && hasWords(c)))) {
       for (const p of pickers) {
         const at = position(p.start);
-        plan.warnings.push(
-          `${file}:${at.line}:${at.column} ${code.slice(p.start, p.end)} picks words in code, which a translator can't see: make the sentence a select, or an entry per case; left as it is`,
-        );
+        const what = endings.includes(p)
+          ? "picks a word's ending in code, which no other language makes so: make the sentence a plural"
+          : "picks words in code, which a translator can't see: make the sentence a select, or an entry per case";
+        plan.warnings.push(`${file}:${at.line}:${at.column} ${code.slice(p.start, p.end)} ${what}; left as it is`);
       }
       for (const c of children) if (inlineable(c)) consumed.add(c);
       return;

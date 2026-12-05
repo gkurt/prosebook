@@ -67,6 +67,17 @@ describe('a broken entry', () => {
     expect(imported).toEqual({ written: ['cart.title'], unchanged: [], problems: [] });
   });
 
+  test('an import of thousands of keys writes each file once', () => {
+    const keys = Array.from({ length: 2000 }, (_, i) => `app.k${i}`);
+    const config = fixture({ 'copy/catalog/app.yaml': keys.map((k, i) => `${k}: Item ${i}\n`).join('') }, { require: [] });
+    const started = performance.now();
+    const imported = importTranslations(config, 'de', keys.map((k, i) => `${k}: Eintrag ${i}\n`).join(''));
+    expect(imported.written).toHaveLength(2000);
+    // Parsed and printed once per key, 2,011 keys took 44 s.
+    expect(performance.now() - started).toBeLessThan(15_000);
+    expect(read(config.root, 'copy/locales/de.yaml')).toContain('app.k1999: Eintrag 1999');
+  });
+
   test('an edit that breaks an entry is still refused', () => {
     const config = fixture(files);
     const imported = importTranslations(config, 'de', 'cart.title: "{oops"\n');

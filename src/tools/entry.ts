@@ -12,7 +12,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 
 import { isMap, isScalar, parseDocument, Scalar, type Document, type YAMLMap } from 'yaml';
 
-import { loadCatalog, type Catalog, type Message, type Problem } from './catalog.ts';
+import { loadCatalog, notALocale, type Catalog, type Message, type Problem } from './catalog.ts';
 import type { ResolvedConfig } from './config.ts';
 import { readReturned } from './exchange.ts';
 import { applyEdits, lint, type Edit, type Finding } from './lint.ts';
@@ -173,15 +173,18 @@ export function importTranslations(config: ResolvedConfig, locale: string, reply
   const failed = (message: string, key?: string): Problem => ({ severity: 'error', key, message });
   if (locale === config.source)
     return { written: [], unchanged: [], problems: [failed(`${locale} is the source: import takes translations`)] };
+  const unnamed = notALocale(locale);
+  if (unnamed !== undefined) return { written: [], unchanged: [], problems: [failed(unnamed)] };
   const read = readReturned(reply, locale, config.source);
   if ('problem' in read) return { written: [], unchanged: [], problems: [failed(read.problem)] };
 
   const catalog = loadCatalog(config, undefined, { partial: true });
+  const byKey = new Map(catalog.messages.map((m) => [m.key, m]));
   const problems: Problem[] = [];
   const unchanged: string[] = [];
   const pending = new Map<string, { file: string; text: string }>();
   for (const { key, value, checked, source, problem } of read.returned) {
-    const message = catalog.messages.find((m) => m.key === key);
+    const message = byKey.get(key);
     if (message === undefined) {
       problems.push(failed('no entry has this key: translate only the keys `prosebook todo` or `export` gave out', key));
       continue;
@@ -207,9 +210,15 @@ export function importTranslations(config: ResolvedConfig, locale: string, reply
   // An entry whose own file reports it is left out, until what is left loads clean. Any other new
   // problem means the reply broke the catalog somewhere it can't say, so nothing is written.
   for (;;) {
+    const byFile = new Map<string, [string, string][]>();
+    for (const [key, { file, text }] of pending) {
+      const translations = byFile.get(file) ?? [];
+      translations.push([key, text]);
+      byFile.set(file, translations);
+    }
     const unsaved = new Map<string, string>();
-    for (const [key, { file, text }] of pending)
-      unsaved.set(resolve(config.root, file), withTranslation(contentOf(config, file, unsaved), key, text));
+    for (const [file, translations] of byFile)
+      unsaved.set(resolve(config.root, file), withTranslations(contentOf(config, file, unsaved), translations));
     const errors = checkEdit(config, unsaved).problems;
     if (errors.length > 0) {
       const own = errors.filter((p) => p.key !== undefined && pending.get(p.key)?.file === p.file);
@@ -367,15 +376,22 @@ function withMessage(file: string, key: string, message: string, source: string)
 }
 
 function withTranslation(file: string, key: string, translation: string): string {
+  return withTranslations(file, [[key, translation]]);
+}
+
+/** Translations set in one file, parsed and printed once: an import of thousands of keys stays linear. */
+function withTranslations(file: string, translations: Iterable<[key: string, translation: string]>): string {
   const doc = parse(file);
-  const node = doc.get(key, true);
-  if (translation.trim() === '') {
-    doc.delete(key);
-  } else if (isScalar(node)) {
-    node.value = translation;
-    if (translation.includes('\n')) node.type = Scalar.BLOCK_LITERAL;
-  } else {
-    doc.set(key, translation);
+  for (const [key, translation] of translations) {
+    const node = doc.get(key, true);
+    if (translation.trim() === '') {
+      doc.delete(key);
+    } else if (isScalar(node)) {
+      node.value = translation;
+      if (translation.includes('\n')) node.type = Scalar.BLOCK_LITERAL;
+    } else {
+      doc.set(key, translation);
+    }
   }
   // A file left with nothing in it reads as no translations, not as `{}`.
   return isMap(doc.contents) && doc.contents.items.length === 0 ? '' : print(doc);
