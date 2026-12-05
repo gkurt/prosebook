@@ -243,7 +243,19 @@ function readEntry(
     return undefined;
   }
   for (const problem of formatProblems(ast)) fail(problem);
-  const args = argsOf(ast, (name) => fail(`"${name}" is used as two different types`));
+  const clashes = new Set<string>();
+  const args = argsOf(ast, (name) => clashes.add(name));
+  const counts = new Set<string>();
+  walk(ast, (el) => {
+    if (el.type === TYPE.plural) counts.add(el.value);
+  });
+  for (const name of clashes) {
+    fail(
+      counts.has(name)
+        ? `{${name}} is a plural's count, which a plain {${name}} can't show: write # in the plural's arms, or {${name}, number} outside it`
+        : `"${name}" is used as two different types`,
+    );
+  }
   const argDocs = stringMap(entry, 'args', fail);
   // An undocumented placeholder is fine unless context is required; a doc for an argument that no
   // longer exists is always stale.
@@ -613,6 +625,9 @@ export function driftFrom(message: Message, ast: MessageFormatElement[]): string
   const retyped = [...args]
     .filter(([a, type]) => message.args.has(a) && source(a) !== type && !(takesText(type) && takesText(source(a))))
     .map(([a]) => a);
+  // A language with one plural form drops the source's plural, and its number with it.
+  const counted = retyped.filter((a) => source(a) === 'number' && args.get(a) === 'string');
+  const others = retyped.filter((a) => !counted.includes(a));
   const unnamed = message.closed.flatMap((a) => {
     const arms = new Set(armsOf(source(a)));
     return armsOf(args.get(a) ?? '')
@@ -623,7 +638,8 @@ export function driftFrom(message: Message, ast: MessageFormatElement[]): string
   const parts = [
     missing.length > 0 ? `missing {${missing.join('}, {')}}` : '',
     extra.length > 0 ? `unknown {${extra.join('}, {')}}` : '',
-    retyped.length > 0 ? `{${retyped.join('}, {')}} used as another type` : '',
+    ...counted.map((a) => `{${a}} is shown plain, and the source counts it: write {${a}, number}`),
+    others.length > 0 ? `{${others.join('}, {')}} used as another type` : '',
     ...unnamed,
     tags.join() === message.tags.join()
       ? ''
@@ -643,7 +659,12 @@ function icuError(text: string, e: unknown): string {
   const arm = /select\s*,/.test(text) ? /[,}]\s*(?!=)([^\s{},]*[^\w\s{},][^\s{},]*)\s*\{/u.exec(text)?.[1] : undefined;
   if (arm !== undefined)
     return `names a select arm "${arm}": an arm's name is letters, digits and _, so write it ${arm.replace(/\W+/gu, '_')} and map the value to it in code, or write the catalog in MF2, which quotes it: |${arm}|`;
+  const doubled = /\{\{\s*([\p{L}_][\w.]*)\s*(?:,[^{}]*)?\}\}/u.exec(text);
+  if (doubled !== undefined && doubled !== null) return `\`${doubled[0]}\` is i18next's placeholder: write {${doubled[1]}}`;
   const reason = (e as Error).message;
+  const numbered = /<\/?(\d+)\s*\/?>/.exec(text)?.[1];
+  if (/TAG/.test(reason) && numbered !== undefined)
+    return `<${numbered}> is a numbered tag, as react-i18next writes them: a tag's name starts with a letter, so write <t${numbered}></t${numbered}> and give its renderer in code`;
   if (/TAG/.test(reason)) return `is not valid ICU (${reason}): a literal < is written '<'`;
   return `is not valid ICU MessageFormat: ${reason}`;
 }

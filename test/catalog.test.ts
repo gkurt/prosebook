@@ -208,6 +208,29 @@ describe('catalog checks', () => {
     );
   });
 
+  test("another library's syntax is named, with the fix", () => {
+    const problems = problemsOf(
+      {
+        'copy/catalog/app.yaml': [
+          'app.a: "Hello, {{name}}."',
+          'app.b: "Active <3></3> ago"',
+          'app.c: "See $t(app.title) now"',
+          'app.d: "{count, plural, one {{count} post} other {{count} posts}}"',
+          'app.e: "{count, plural, one {# day} other {# days}} ago"',
+        ].join('\n'),
+        'copy/locales/ja.yaml': 'app.e: "{count}日前"\n',
+      },
+      { require: [] },
+    );
+    expect(problems).toEqual([
+      "copy/catalog/app.yaml app.a: `{{name}}` is i18next's placeholder: write {name}",
+      "copy/catalog/app.yaml app.b: <3> is a numbered tag, as react-i18next writes them: a tag's name starts with a letter, so write <t3></t3> and give its renderer in code",
+      "copy/catalog/app.yaml app.c: `$t(app.title)` is i18next's nesting, which prosebook shows as written: say a name as {app.title, entry}, or write the words",
+      "copy/catalog/app.yaml app.d: {count} is a plural's count, which a plain {count} can't show: write # in the plural's arms, or {count, number} outside it",
+      'copy/locales/ja.yaml app.e: differs from the source: {count} is shown plain, and the source counts it: write {count, number}',
+    ]);
+  });
+
   test('a value YAML 1.1 reads differently must be quoted', () => {
     const problems = problemsOf({ 'copy/catalog/app.yaml': 'app.a: yes\n' }, { require: [] });
     expect(problems.join()).toContain('quote it');
@@ -700,6 +723,8 @@ describe('lint', () => {
       'app.m': '{used, number} of {window, number} tokens',
       'app.n': '{mode, select, a {{count} files here} other {{count} files there}}',
       'app.o': '{hours, number}h {minutes, number}m, {size, number} MB, {name}s',
+      // A capital letter alone is no unit: millions.
+      'app.s': '{count}M followers',
       // Nothing after the count has a singular, so one says what other does, as plural-forms asks.
       'app.p': '{count, plural, one {# failed} other {# failed}}',
       'app.q': '{count, plural, one {New notifications, # unread} other {New notifications, # unread}}',
@@ -1036,6 +1061,34 @@ describe('lint', () => {
     expect(duplicates(catalog('common'))[1]).toBe(
       'en editor.save [duplicate] says what app.save says, in the same role: move one into common.*, read it in both places, and remove the other',
     );
+  });
+
+  test('entries with no kind or surface are one role only where their translations agree', () => {
+    const config = fixture(
+      {
+        'copy/catalog/app.yaml': ['app.blocked: Blocked', 'app.column-blocked: Blocked', 'app.nav-blocked: Blocked'].join('\n'),
+        'copy/locales/pl.yaml': 'app.blocked: Zablokowane\napp.column-blocked: Zablokowano\napp.nav-blocked: Zablokowane\n',
+      },
+      { require: [] },
+    );
+    expect(shown(lint(loadCatalog(config).messages, config).filter((f) => f.rule === 'duplicate'))).toEqual([
+      'en app.nav-blocked [duplicate] says what app.blocked says, in the same role: read app.blocked where this is read, and remove this entry',
+    ]);
+  });
+
+  test("a translation is held to its language's plural rules, and to none where ICU has none", () => {
+    const config = fixture(
+      {
+        'copy/catalog/app.yaml': 'app.shared:\n  context: Under a post.\n  en: "{count, plural, one {# time} other {# times}} shared"\n',
+        'copy/locales/de.yaml': 'app.shared: "{count, plural, one {1 Mal} other {# Mal}} geteilt"\n',
+        'copy/locales/fr.yaml': 'app.shared: "{count, plural, one {1 fois} other {# fois}} partagé"\n',
+        'copy/locales/tlh.yaml': 'app.shared: "{count, plural, other {# Dap}}"\n',
+      },
+      { require: [] },
+    );
+    expect(shown(lint(loadCatalog(config).messages, config).filter((f) => f.rule.startsWith('plural')))).toEqual([
+      'fr app.shared [plural-one] the one arm of count writes 1, which one is not in every language: write #, or make the arm =1',
+    ]);
   });
 });
 

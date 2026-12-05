@@ -1,6 +1,6 @@
 /**
- * Entries that are one entry written twice: the same words in the same role (kind and surface),
- * which the `duplicate` lint finds and `prosebook lint --fix --unsafe` merges (`planMerge`).
+ * Entries that are one entry written twice: the same words in the same role (kind and surface, or with
+ * neither, translations that agree), which the `duplicate` lint finds and `prosebook lint --fix --unsafe` merges (`planMerge`).
  */
 import type { Message } from './catalog.ts';
 
@@ -16,8 +16,16 @@ export function entriesSaying(catalog: readonly Message[], message: Message): Me
     for (const m of catalog) if (!m.remove) index.set(roleOf(m), [...(index.get(roleOf(m)) ?? []), m]);
     sameWords.set(catalog, index);
   }
-  return index.get(roleOf(message)) ?? [];
+  const same = index.get(roleOf(message)) ?? [];
+  return message.kind === undefined && message.surface === undefined ? same.filter((m) => agree(m, message)) : same;
 }
+
+/**
+ * Whether two entries' translations agree in every locale both have. Entries with no kind or surface have a
+ * role only their translations tell: words a translator wrote apart in one language are two roles.
+ */
+const agree = (a: Message, b: Message) =>
+  [...a.translations].every(([locale, { text }]) => (b.translations.get(locale)?.text ?? text) === text);
 
 /** An entry exempt from `duplicate` stands apart from the rest saying its words. */
 export const apart = (m: Message) => m.allow.has('duplicate');

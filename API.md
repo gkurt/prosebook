@@ -1293,7 +1293,7 @@ An entry with no kind is held to none of these; `fragment: true` lifts the perio
 | `plural-forms`       | a plural missing a form its locale counts in (Polish's `few` and `many`); error |
 | `plural-unused-form` | an arm for a form the locale never picks (English's `zero`)                     |
 | `arm-endings`        | arms where some end with a stop and some don't                                  |
-| `formatted-by-hand`  | `${price}`, `{rate}%`, `{hours}h`, or digits grouped by hand                    |
+| `formatted-by-hand`  | `${price}`, `{rate}%`, `{hours}h`, or digits grouped by hand; `{count}M` isn't  |
 | `named-format`       | a [named format](#named-formats)'s options spelled out                          |
 | `source-ending`      | a translation ending with a stop where its source doesn't, or the other way     |
 | `duplicate`          | an entry saying what another says, as the same kind on the same surface         |
@@ -1304,7 +1304,9 @@ An entry with no kind is held to none of these; `fragment: true` lifts the perio
 | `full-width`         | `,` after Chinese or Japanese text, which take `，`                             |
 
 `plural-forms` asks for `one` even where it says what `other` says (`one {# failed} other {# failed}`), for translators whose
-language tells them apart; `plural-one` warns only where `other` counts a plural noun. A count that is never 1 says so with
+language tells them apart; `plural-one` warns only where `other` counts a plural noun, and of a written `1` only in the
+source or a language whose `one` is more than 1 (French's 0, Russian's 21). A language ICU has no plural rules for, such as
+Toki Pona under Node, isn't held to any forms. A count that is never 1 says so with
 `min: { count: 2 }`, and its plural is asked only for the forms counts from 2 take, in each language; `todo` and `export` tell
 translators.
 
@@ -1325,7 +1327,8 @@ prosebook judge src/settings '!src/settings/legacy'
 The summary counts each rule's findings, and names words `sentence-case` finds capitalized in 3 or more strings and
 never written in lowercase, for `lint.properNouns`. Warnings alone exit 0: a rule CI should fail on is set to `'error'` under `lint.rules`.
 
-`duplicate` says each group once, at the entry to keep. `prosebook lint --fix --unsafe` also merges each group: the first entry
+`duplicate` says each group once, at the entry to keep. Entries with no kind or surface are in the same role only where
+their translations agree: words a translator wrote apart are two entries. `prosebook lint --fix --unsafe` also merges each group: the first entry
 stays, the others go with their translations, and every string literal naming one reads the kept key. A group spanning areas
 keeps the entry `extract.shared` already holds, or moves the first there under a key from its words (`common.saving`, then
 `common.saving-state` where that is taken). The kept entry's `context` is every context the group had. It's unsafe because words alike may be translated apart: a group whose translations differ in a

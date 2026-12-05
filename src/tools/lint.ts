@@ -418,6 +418,12 @@ const CURRENCY_BEFORE = /[$€£¥₹]\s?$/;
 
 /** A unit written after a number by hand (`{h, number}h`, `{size, number} MB`), and the `Intl` unit that writes it. */
 const UNIT_AFTER = /^\s?(ms|sec|secs|min|mins|hrs?|[hmsd]|[kmgt]b|km|cm|mm|kg|lbs?|mi|ft)(?![\p{L}\d])/iu;
+/** A capital letter alone is no unit: `{count}M` is millions, `{n}K` thousands. */
+function unitAfter(text: string): string | undefined {
+  const unit = UNIT_AFTER.exec(text)?.[1];
+  return unit !== undefined && unit.length === 1 && unit !== unit.toLowerCase() ? undefined : unit;
+}
+
 const UNITS: Record<string, string> = {
   ms: 'millisecond',
   s: 'second',
@@ -499,6 +505,8 @@ interface PluralForms {
 
 /** Calls `visit` on every plural that selects by form, with the forms its locale has and those it writes. */
 function eachPlural(ast: MessageFormatElement[], locale: string, visit: (plural: PluralForms) => void): void {
+  // Where ICU has no rules (Toki Pona), Intl gives the machine's default locale's: nothing to hold the arms to.
+  if (!knowsPlurals(locale)) return;
   walk(ast, (el) => {
     if (el.type !== TYPE.plural) return;
     const selection = selectionOf(el);
@@ -507,6 +515,15 @@ function eachPlural(ast: MessageFormatElement[], locale: string, visit: (plural:
     const rules = new Intl.PluralRules(locale, { ...selection?.options, type: ordinal ? 'ordinal' : 'cardinal' });
     visit({ el, ordinal, rules, forms: rules.resolvedOptions().pluralCategories, written: new Set(categoriesOf(el)) });
   });
+}
+
+const knowsPlurals = (locale: string) => Intl.PluralRules.supportedLocalesOf(locale).length > 0;
+
+/** Whether a locale's `one` is 1 alone, so an arm writing 1 says it right: German's, not French's (0 too) or Russian's (21). */
+function oneIsOne(locale: string): boolean {
+  if (!knowsPlurals(locale)) return false;
+  const rules = new Intl.PluralRules(locale);
+  return [0, 0.5, 1.5, 21, 101].every((n) => rules.select(n) !== 'one');
 }
 
 /** Whether an arm shows the number it is picked by, as `#` or as the argument itself. */
@@ -747,8 +764,9 @@ export const CORE_RULES = {
         walk(one.value, (inner) => {
           if (inner.type === TYPE.literal && /(?<![\d.,])1(?![\d.,])/.test(inner.value)) literalOne = true;
         });
-        // Russian's `one` is also 21 and 31, so a translator copying a written 1 gets it wrong there.
-        if (!literalOne) return;
+        // Russian's `one` is also 21 and 31, so a translator copying a written 1 gets it wrong there. A
+        // translation into a language whose one is 1 alone says it right.
+        if (!literalOne || (locale !== config.source && oneIsOne(locale))) return;
         const message = `the one arm of ${el.value} writes 1, which one is not in every language: write #, or make the arm =1`;
         said.push({ message, match: '1' });
       });
@@ -787,7 +805,7 @@ export const CORE_RULES = {
           if (after?.type === TYPE.literal && /^\s?%/.test(after.value))
             say(`"%" is typed after ${el.value}: format it as a percent, which takes the fraction (0.5 for 50%)`, '%');
           // A plain placeholder only where its name says it counts: `{name}s` is a word, not seconds.
-          const unit = after?.type === TYPE.literal ? UNIT_AFTER.exec(after.value)?.[1] : undefined;
+          const unit = after?.type === TYPE.literal ? unitAfter(after.value) : undefined;
           if (unit !== undefined && (el.type === TYPE.number || COUNT_NAME.test(el.value))) {
             const name = UNITS[unit.toLowerCase()]!;
             const written =

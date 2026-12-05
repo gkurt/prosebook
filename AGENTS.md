@@ -274,13 +274,14 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   `plural-forms` asks for the forms counts from the entry's `min` (0 unset) reach, and `plural-one` finds a
   `one` arm saying what `other` says only where the words after the count (`countedWords`) have a singular.
   `plural-forms` and `plural-unused-form` (`eachPlural`) read the forms from `Intl.PluralRules`, and an MF2 plural's `categories` (set by
-  `matchTree`, `categoriesOf` in `icu.ts`), since its tree arms every form once `*` is written. The
+  `matchTree`, `categoriesOf` in `icu.ts`), since its tree arms every form once `*` is written, and none in a locale
+  `knowsPlurals` refuses: there `Intl` gives the machine's default locale's rules. The
   punctuation rules (`quotes`, `french-spacing`, `inverted-marks`, `full-width`) are per language,
   `quotes` through `lint.quotes` over `DEFAULT_QUOTES` (`presets.ts`); they match with regular
   expressions, which a `Report` may give as its `match`, its `fix` expanded from the match's groups.
   `duplicate` compares entries through the context's `catalog`, which `lint` takes apart from the
   messages it lints, so the inspector's one entry is still held to the rest; its groups are
-  `duplicates.ts`'s, and each finding carries its group (`Report.group`), which the CLI's text says once. `named-format` compares
+  `duplicates.ts`'s (entries with no kind or surface one role only where their translations `agree`), and each finding carries its group (`Report.group`), which the CLI's text says once. `named-format` compares
   what each formatter resolves to in the locale with each named format's, so it finds only true twins. No-break spaces are
   written as escapes (`NBSP`, `NARROW_NBSP`), never as the characters, which no editor shows.
   `scan.ts`: hardcoded text, key references, `formattedInCode`, and `unseenReads`. Each file is parsed once for them

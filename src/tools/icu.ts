@@ -593,6 +593,14 @@ export function shownAs(el: NumberElement | DateElement | TimeElement, locale: s
 export function formatProblems(ast: MessageFormatElement[]): string[] {
   const found: string[] = [];
   walk(ast, (el) => {
+    // i18next's nesting parses as text, and would ship as written.
+    const nested = el.type === TYPE.literal ? /\$t\(([^()]*)\)/.exec(el.value) : null;
+    if (nested !== null) {
+      const [written, key] = nested;
+      found.push(
+        `\`${written}\` is i18next's nesting, which prosebook shows as written: say a name as {${key}, entry}, or write the words`,
+      );
+    }
     try {
       if (isNumberElement(el)) numberOptions(el);
       if (isDateElement(el) || isTimeElement(el)) dateOptions(el);
