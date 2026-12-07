@@ -4,12 +4,13 @@
  * since that reads the source once for every locale. In dev, in the browser, it puts what the
  * integration hands it before the index (the hot hooks, and under Next the inspector), and makes each
  * locale module update the copies holding it whenever it runs again. With `split`, under Next and
- * webpack, it also runs over the app's own source in the browser, and appends to each file an import of every area
- * whose keys it names, from the folder of area files the integration writes (`writeAreas`).
+ * webpack, it also runs over the app's own source in the browser, and appends to each file an import of every part
+ * of an area holding keys it names, from the folder of area files the integration writes (`writeAreas`).
  */
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
-import { areaFile, areasNamed, importingAreas, notifyingLocale, relativeImport } from './tools/bundle.ts';
+import { areaFile, importingAreas, notifyingLocale, PARTS_FILE, partsNamed, relativeImport, type Parts } from './tools/bundle.ts';
 
 export type LoaderOptions =
   | { code: string }
@@ -46,8 +47,23 @@ export default function loader(this: Context, source: string): string {
   if ('code' in options) return options.code;
   if ('prepend' in options) return options.prepend + source + (options.append ?? '');
   if ('locale' in options) return notifyingLocale(source, options.locale) + (options.append ?? '');
-  const areas = areasNamed(source, new Set(options.areas));
-  if (areas.length === 0) return source;
+  const parts = partsNamed(source, new Set(options.areas), partsIn(options.dir));
+  if (parts.length === 0) return source;
   const file = isAbsolute(resourcePath) ? resourcePath : resolve(rootContext, resourcePath);
-  return importingAreas(source, file, areas, (area) => relativeImport(dirname(file), join(options.dir, areaFile(area))));
+  return importingAreas(source, file, parts, (part) => relativeImport(dirname(file), join(options.dir, areaFile(part))));
+}
+
+// Each folder's parts, read again once `writeAreas` writes the file anew, as it does before each compile.
+const readParts = new Map<string, { at: number; parts: Parts }>();
+
+/** The parts `writeAreas` wrote beside the area files in `dir`: none in dev, or before any are written. */
+function partsIn(dir: string): Parts {
+  const path = join(dir, PARTS_FILE);
+  if (!existsSync(path)) return new Map();
+  const at = statSync(path).mtimeMs;
+  const known = readParts.get(path);
+  if (known?.at === at) return known.parts;
+  const parts: Parts = new Map(Object.entries(JSON.parse(readFileSync(path, 'utf8')) as Record<string, string>));
+  readParts.set(path, { at, parts });
+  return parts;
 }

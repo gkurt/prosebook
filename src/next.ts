@@ -66,7 +66,7 @@ export interface ProsebookNextOptions {
    */
   keep?: string[];
   /**
-   * Split each locale by area in client components, as the Vite plugin's `split` does, so a route's
+   * Split each locale by key in client components, as the Vite plugin's `split` does, so a route's
    * client code brings only the messages it reads. Server components read whole locales.
    */
   split?: boolean;

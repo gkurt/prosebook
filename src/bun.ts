@@ -34,7 +34,6 @@ import {
   areaFilesOf,
   areaFilesPath,
   areaModule,
-  areasNamed,
   beside,
   brokenIn,
   buildIndex,
@@ -46,6 +45,7 @@ import {
   inAreas,
   keeper,
   lazyAreas,
+  partsNamed,
   membersOf,
   type Prune,
   prunedModule,
@@ -58,7 +58,7 @@ import {
   withAreaFiles,
 } from './tools/bundle.ts';
 import { CatalogError } from './tools/catalog.ts';
-import { areaGroups } from './tools/chunks.ts';
+import { splitPlan } from './tools/chunks.ts';
 import { compileLocale, localeExpression, type Entry } from './tools/compile.ts';
 import { loadConfig, type ProsebookConfig, type ResolvedConfig } from './tools/config.ts';
 import { generate, writeFiles, type Generated } from './tools/generate.ts';
@@ -80,7 +80,7 @@ export interface ProsebookBunOptions {
    */
   keep?: string[];
   /**
-   * Split each locale by area in the page, as the Vite plugin's `split` does, so a lazy route loads
+   * Split each locale by key in the page, as the Vite plugin's `split` does, so a lazy route loads
    * only the messages it reads. `Bun.build` needs `splitting: true`. A server's own code loads whole
    * locales, and its catalog lists each area's files, which a copy's `preload` hands on as the render
    * reads them.
@@ -149,7 +149,10 @@ export function prosebook(options: ProsebookBunOptions = {}): BunPlugin {
         );
       }
 
-      const groups = building && split ? areaGroups(config, generated, options.keep) : new Map<string, string>();
+      const { groups, parts } =
+        building && split
+          ? splitPlan(config, generated, options.keep)
+          : { groups: new Map<string, string>(), parts: new Map<string, string>() };
       const serverIndex = building && split ? linkAreaFiles(build, config, () => generated, groups) : (index: string) => index;
 
       build.onLoad({ filter }, (args) => {
@@ -170,27 +173,27 @@ export function prosebook(options: ProsebookBunOptions = {}): BunPlugin {
         return name === 'index' ? { contents: HOT_SET + reads + readFileSync(args.path, 'utf8') + HOT_INDEX, loader } : undefined;
       });
       if (split) {
-        // `cart`, or in a build `cart/de`, a lazy locale's part of the group `cart` leads.
+        // A part, `cart` or `cart~1`, or in a build `cart/de`, a lazy locale's part of the group the area `cart` leads.
         build.onResolve({ filter: new RegExp(`^${escape(AREA)}`) }, ({ path }) => ({
           path: path.slice(AREA.length),
           namespace: NAMESPACE,
         }));
         build.onLoad({ filter: /.*/, namespace: NAMESPACE }, ({ path }) => {
-          const [area = '', locale] = path.split('/');
+          const [part = '', locale] = path.split('/');
           if (locale !== undefined) {
-            const entries = inAreas(generated.entries.get(locale) ?? [], membersOf(groups, area));
+            const entries = inAreas(generated.entries.get(locale) ?? [], membersOf(groups, part));
             return { contents: prunedModule(entries, kept), loader: 'js' };
           }
           const inline = building ? (_locale: string, entries: Entry[]) => localeExpression(compileLocale(entries, kept)) : undefined;
-          return { contents: areaModule(config, generated, area, inline, undefined, groups), loader: 'js' };
+          return { contents: areaModule(config, generated, part, inline, undefined, groups, parts), loader: 'js' };
         });
         const dirs = config.scan.dirs.map((dir) => folderPattern(resolve(config.root, dir))).join('|');
         const out = new RegExp(`^${folderPattern(config.out)}[\\\\/]`);
         build.onLoad({ filter: new RegExp(`^(?:${dirs})(?:[\\\\/].*\\.[cm]?[jt]sx?)?$`) }, (args) => {
           if (!client(args) || out.test(args.path) || /[\\/]node_modules[\\/]/.test(args.path)) return undefined;
           const code = readFileSync(args.path, 'utf8');
-          const areas = areasNamed(code, lazyAreas(generated, options.keep));
-          return areas.length === 0 ? undefined : { contents: importingAreas(code, args.path, areas), loader: args.loader };
+          const named = partsNamed(code, lazyAreas(generated, options.keep), parts);
+          return named.length === 0 ? undefined : { contents: importingAreas(code, args.path, named), loader: args.loader };
         });
       }
       if (!dev) return;

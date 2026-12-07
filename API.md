@@ -200,7 +200,7 @@ Each of `prosebook()` (Vite), `withProsebook(config, options)`, `new ProsebookPl
 | `root`    | the app's  | The folder the config is found in and its paths resolve from.                                                |
 | `prune`   | `'strict'` | Ship only the messages the code reads. `'loose'` skips the [unseen read](#pruning) check, `false` ships all. |
 | `keep`    | `[]`       | Keys a build always keeps, exactly or as `prefix.*`.                                                         |
-| `split`   | `false`    | [Split](#splitting) each locale by area.                                                                     |
+| `split`   | `false`    | [Split](#splitting) each locale by key.                                                                      |
 | `inspect` | `true`     | The [inspector](#inspector), in dev, with deictic, and its [shortcut](#inspector).                           |
 
 In dev, an edit to `prosebook.config.*` restarts Vite's and Astro's server. Next, webpack, Metro, Bun and `generate --watch`
@@ -1986,15 +1986,19 @@ withProsebook(config, { split: true }); // Next.js
 new ProsebookPlugin({ split: true }); // webpack and Rspack
 ```
 
-Each locale is split by area, so `lazy(() => import('./Cart.tsx'))` brings the `cart` messages with it:
+Each locale is split by key, so `lazy(() => import('./Cart.tsx'))` brings the messages the cart names with it:
 
-- An area goes in the chunk of the modules that read it: the main chunk, a route's, or a shared one.
-- The source and the `bundled` locales ship with their areas; other locales load area by area, a file per chunk.
+- A key goes in the chunk of the modules that name it: the main chunk, a route's, or a shared one. A shell naming one key of the
+  `cart` area carries that key, not the area.
+- The source and the `bundled` locales ship with their keys; other locales load area by area, a file per chunk.
 - A lazy route renders in the reader's language from its first frame, with no change to the code reading it.
-- In the browser only, as a server render loads whole locales. Needs top-level `await`.
+- In the browser only, as a server render loads whole locales. A locale loading lazily needs top-level `await`.
+- The build reads where each module loads from the imports under `scan.dirs`: relative ones, and those through `imports` in
+  `package.json` or `paths` in `tsconfig.json`. An alias only the bundler knows splits a chunk's keys into more pieces, never
+  loses a message.
 - Bun's `Bun.build` needs `splitting: true`; in a full-stack build only the pages split. Under Next, client components split.
-- A `prosebook-ignore` read finds its area only once some module loaded before it names one of its keys; before then it shows its
-  key, reported through `onError`.
+- A `prosebook-ignore` read finds its message only once some module loaded before it names the key. Before then it shows its key,
+  reported through `onError` where no key of its area has loaded.
 
 **Preloading.** A server-rendered page in a lazy locale hydrates once its areas' files load. Under Vite and Bun, the server can link
 them ahead (build the client before the server):

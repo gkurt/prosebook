@@ -8,11 +8,13 @@
  * index without the pseudo-locale, which is for dev, so production neither lists nor ships it.
  *
  * With `split`, a client's catalog has no messages of its own: each module naming an area's keys
- * imports a module for that area, which the bundler places beside it, and which registers the area
- * (`addArea`) and waits until every copy holds it in its locale. Areas are found by the same
- * references pruning reads, so a read pruning can't see is one splitting can't place either. A lazy
- * locale's part is a file per group of areas the bundler will put in one chunk (`tools/chunks.ts`),
- * read from the source when the build starts, as an area loads before every module naming it has.
+ * imports a module for each part of the area holding them, which the bundler places beside it, and
+ * which registers the part (`addArea`) and waits until every copy holds it in its locale. A part is
+ * the keys of an area the same chunks read, so a shell reading one key of an area carries that key
+ * alone, and in dev an area is one part. Parts are found by the same references pruning reads, so a
+ * read pruning can't see is one splitting can't place either. A lazy locale's part is a file per
+ * group of areas the bundler will put in one chunk. Both are read from the source when the build
+ * starts (`tools/chunks.ts`), as a part loads before every module naming its keys has.
  * The client build writes down the file each area loads from per lazy locale, and the server build
  * after it gives its catalog that list (`areaFiles`), so a server render can link what it read.
  *
@@ -40,12 +42,10 @@ import {
   areaFilesOf,
   areaFilesPath,
   areaModule,
-  areasNamed,
   beside,
   brokenIn,
   DEV,
   buildIndex,
-  type Groups,
   HOT_INDEX,
   HOT_SET,
   hotLocale,
@@ -54,6 +54,7 @@ import {
   keeper,
   lazyAreas,
   membersOf,
+  partsNamed,
   type Prune,
   buildGenerated,
   generatedModule,
@@ -63,8 +64,8 @@ import {
   withAreaFiles,
 } from './tools/bundle.ts';
 import { CatalogError } from './tools/catalog.ts';
-import { areaGroups } from './tools/chunks.ts';
-import { compileLocale, localeExpression } from './tools/compile.ts';
+import { splitPlan, type SplitPlan } from './tools/chunks.ts';
+import { compileLocale, localeExpression, type Entry } from './tools/compile.ts';
 import { CONFIG_FILES, loadConfig, type ProsebookConfig, type ResolvedConfig } from './tools/config.ts';
 import { generate, writeFiles, type Generated } from './tools/generate.ts';
 import { keyRefs, SFC, unseenReads, type KeyRefs, type Reads } from './tools/scan.ts';
@@ -89,9 +90,9 @@ export interface ProsebookPluginOptions {
    */
   keep?: string[];
   /**
-   * Split each locale by area, so a lazy route loads only the messages it reads: a module that names
-   * an area's keys imports that area, which the bundler places beside it, and a lazy locale loads
-   * each area as it is needed. In the browser only: a server render loads whole locales, and its
+   * Split each locale by key, so a lazy route loads only the messages it reads: a module that names
+   * keys imports the part of each key's area holding the keys its chunk reads, which the bundler
+   * places beside it, and a lazy locale loads each area as it is needed. In the browser only: a server render loads whole locales, and its
    * catalog lists each area's files, which a copy's `preload` hands on as the render reads them.
    */
   split?: boolean;
@@ -136,9 +137,9 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
   let refs: KeyRefs = { exact: new Set(), prefixes: new Set() };
   const reads = new Map<string, Reads>();
   const prune = options.prune ?? 'strict';
-  // What each placeholder stands for: a locale's messages, or with `split`, some areas' of them.
-  const placeholders: { locale: string; areas?: string[] }[] = [];
-  let groups: Groups = new Map();
+  // What each placeholder stands for: a locale's messages, or with `split`, some areas' of them or a part's keys.
+  const placeholders: { locale: string; areas?: string[]; keys?: ReadonlySet<string> }[] = [];
+  let plan: SplitPlan = { groups: new Map(), parts: new Map() };
   const shipped = { total: 0, kept: 0 };
 
   const describe = (e: unknown) => (e instanceof CatalogError ? e.message : e instanceof Error ? (e.stack ?? e.message) : String(e));
@@ -159,7 +160,8 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
 
   // Split in the browser only: a server render's copies, one per request, load whole locales.
   const splitting = (ssr: boolean | undefined) => options.split === true && ssr !== true && generated !== undefined;
-  const placeholder = (locale: string, areas?: string[]) => `__PROSEBOOK_LOCALE_${placeholders.push({ locale, areas }) - 1}__`;
+  const placeholder = (locale: string, areas?: string[], keys?: ReadonlySet<string>) =>
+    `__PROSEBOOK_LOCALE_${placeholders.push({ locale, areas, keys }) - 1}__`;
 
   return {
     name: 'prosebook',
@@ -196,7 +198,10 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
       refs = { exact: new Set(), prefixes: new Set() };
       kept = prune === false ? () => true : keeper(refs, options.keep, config.formats);
       reads.clear();
-      groups = building && options.split === true && generated !== undefined ? areaGroups(config, generated, options.keep) : new Map();
+      plan =
+        building && options.split === true && generated !== undefined
+          ? splitPlan(config, generated, options.keep)
+          : { groups: new Map(), parts: new Map() };
       placeholders.length = 0;
       shipped.total = shipped.kept = 0;
     },
@@ -270,9 +275,11 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
     load(id, loadOptions) {
       if (id === DEV_ID) return client + HOT_SET + recordReads(readsPath);
       if (id.startsWith(AREA_ID) && generated !== undefined) {
-        const [area = '', locale] = id.slice(AREA_ID.length).split('/');
-        if (locale !== undefined) return `export default ${placeholder(locale, membersOf(groups, area))};\n`;
-        return areaModule(config, generated, area, building ? (l) => placeholder(l, [area]) : undefined, undefined, groups);
+        // A part, or in a build `cart/de`, a lazy locale's part of the group the area `cart` leads.
+        const [part = '', locale] = id.slice(AREA_ID.length).split('/');
+        if (locale !== undefined) return `export default ${placeholder(locale, membersOf(plan.groups, part))};\n`;
+        const inline = building ? (l: string, own: Entry[]) => placeholder(l, undefined, new Set(own.map(([key]) => key))) : undefined;
+        return areaModule(config, generated, part, inline, undefined, plan.groups, plan.parts);
       }
       if (splitting(loadOptions?.ssr) && isIndex(id)) return splitIndex(config, generated!, options.keep);
       if (building && generated !== undefined && isIndex(id)) {
@@ -321,8 +328,8 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
         const astro = path.endsWith('.astro');
         const script = astro ? part && /[?&]type=script\b/.test(id) : SCRIPT.test(path) && !part;
         if (!splitting(ssr) || !script || own) return null;
-        const areas = areasNamed(code, lazyAreas(generated!, options.keep));
-        return areas.length === 0 ? null : { code: importingAreas(code, path, areas), map: null };
+        const parts = partsNamed(code, lazyAreas(generated!, options.keep), plan.parts);
+        return parts.length === 0 ? null : { code: importingAreas(code, path, parts), map: null };
       },
     },
 
@@ -337,9 +344,9 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
       if (!code.includes('__PROSEBOOK_LOCALE_') || generated === undefined) return null;
       const entries = generated.entries;
       const replaced = code.replace(PLACEHOLDER, (_match, index: string) => {
-        const { locale, areas } = placeholders[Number(index)]!;
+        const { locale, areas, keys } = placeholders[Number(index)]!;
         const all = entries.get(locale) ?? [];
-        const list = areas === undefined ? all : inAreas(all, areas);
+        const list = keys !== undefined ? all.filter(([key]) => keys.has(key)) : areas === undefined ? all : inAreas(all, areas);
         const compiled = compileLocale(list, kept);
         shipped.total += list.length;
         shipped.kept += compiled.rows.length;
@@ -357,7 +364,7 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
           const [lead = '', locale] = chunk.facadeModuleId.slice(AREA_ID.length).split('/');
           if (locale !== undefined) parts.push([lead, locale, base + chunk.fileName]);
         }
-        const files = areaFilesOf(generated!, groups, parts);
+        const files = areaFilesOf(generated!, plan.groups, parts);
         writeFiles(new Map([[areaFilesPath(viteRoot), `${JSON.stringify(files, null, 2)}\n`]]));
       }
       if (shipped.total === 0) return;

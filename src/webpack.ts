@@ -69,7 +69,7 @@ export interface ProsebookWebpackOptions {
    */
   keep?: string[];
   /**
-   * Split each locale by area in a build for the browser, as the Vite plugin's `split` does, so a
+   * Split each locale by key in a build for the browser, as the Vite plugin's `split` does, so a
    * chunk brings only the messages it reads. A build for Node reads whole locales.
    */
   split?: boolean;

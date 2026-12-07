@@ -172,6 +172,36 @@ describe('copy', () => {
     }
   });
 
+  test('a split catalog takes the parts of an area in one by one, each in the locale shown', async () => {
+    const message = (key: string, text: string) => compiled([[key, parseMessage(text)]]);
+    const catalog = defineCatalog({
+      source: 'en',
+      locales: ['en', 'de'],
+      messages: {},
+      loaders: {},
+      split: { id: 'parts-test', areas: ['a', 'b'] },
+    });
+    const errors: string[] = [];
+    const copy = createCopy(catalog, { locale: 'de', onError: (e) => errors.push(e.message) });
+    await copy.ready;
+    // A lazy locale's file holds the whole area, which each part of the area loads.
+    let loads = 0;
+    const de = async () => {
+      loads++;
+      return { default: { ...message('a.x', 'X de'), ...message('a.y', 'Y de') } };
+    };
+    await addArea('parts-test', 'a~0', { en: message('a.x', 'X') }, { de });
+    expect(copy.t('a.x' as never)).toBe('X de');
+    await addArea('parts-test', 'a~1', { en: message('a.y', 'Y') }, { de });
+    expect(copy.t('a.y' as never)).toBe('Y de');
+    await copy.setLocale('en');
+    expect([copy.t('a.x' as never), copy.t('a.y' as never)]).toEqual(['X', 'Y']);
+    // A key of an area with some part in is missing as any key is; an area with none in says so.
+    expect([copy.t('a.z' as never), copy.t('b.w' as never)]).toEqual(['a.z', 'b.w']);
+    expect(errors).toEqual(["the b area has not loaded: name one of its keys in the module that reads it, or keep it: `keep: ['b.*']`"]);
+    expect(loads).toBe(2);
+  });
+
   test('on a server, a copy hands on the file of each area it reads in a lazy locale, once', async () => {
     const message = (key: string, text: string) => compiled([[key, parseMessage(text)]]);
     const catalog = defineCatalog({

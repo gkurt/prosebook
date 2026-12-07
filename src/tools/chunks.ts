@@ -1,16 +1,19 @@
 /**
  * Which areas of a split catalog a bundler puts in one chunk, so a lazy locale's messages for them
- * can be one file: a route reading three areas loads German in one request, not three.
+ * can be one file: a route reading three areas loads German in one request, not three. And which
+ * keys of an area load with the same chunks, each such set a part of the area, so a shell naming one
+ * key of an area carries that key, not the area.
  *
  * Read from the source's imports ahead of the build, as Bun and Next give a plugin no say in chunks
  * and Vite loads an area before it has seen every module naming it. Bundlers place a module by the
  * entries that load it: the app's own, and each dynamic import, less those that only ever load once
  * it is already in memory, as a route its shell imports. This reads the same from the files under
- * `scan.dirs`, with relative imports resolved. It is a guess, and only a request rides on it: an
- * import it can't resolve (an alias, a package) leaves apart areas that may share a chunk, and two
- * areas grouped in different chunks load each other's messages, which the copy leaves unread.
+ * `scan.dirs`, with relative imports and the app's own aliases resolved (`aliasesOf`). It is a guess:
+ * an import it can't resolve (a package, a bundler's own alias) leaves apart areas and keys that may
+ * share a chunk, which then load as more parts and requests than needed. Two areas grouped in
+ * different chunks load each other's messages, which the copy leaves unread.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { parseSync } from 'oxc-parser';
@@ -18,19 +21,24 @@ import { parseSync } from 'oxc-parser';
 import {
   areaFile,
   areaModule,
+  areaOf,
   areasNamed,
   areasOf,
   eagerAreas,
   fileSpecifiers,
   type Groups,
   inAreas,
+  keysNamed,
   membersOf,
+  type Parts,
+  PARTS_FILE,
   prunedModule,
 } from './bundle.ts';
 import { compileLocale, localeExpression, type Entry } from './compile.ts';
 import type { ResolvedConfig } from './config.ts';
 import { writeFiles, type Generated } from './generate.ts';
 import { scriptBlocks, SFC, sourceFiles } from './scan.ts';
+import { readJsonc } from './types.ts';
 
 /** Tests and stories import components but load in no page, and as entries of their own they would part the areas they reach. */
 const NOT_IN_APP = /\.(?:test|spec|stories)\.[^./\\]+$|[\\/]__tests__[\\/]/;
@@ -59,11 +67,66 @@ function importsOf(file: string, code: string): Imports {
   return found;
 }
 
-/** The file a relative specifier names, as a bundler finds it: as written, with an extension, as `./x.js` for `x.ts`, or as a folder's index. */
-function resolver(files: ReadonlySet<string>, extensions: string[]): (from: string, specifier: string) => string | undefined {
-  return (from, specifier) => {
-    if (!specifier.startsWith('.')) return undefined;
-    const base = resolve(dirname(from), specifier);
+/** An import alias of the app's own: a specifier matching `pattern`, at most one `*`, names each of `targets`, paths from the root. */
+interface Alias {
+  pattern: string;
+  targets: string[];
+}
+
+/** The first path a `package.json` import's target names, through any conditions it is under but `types`, which loads no code. */
+function targetOf(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.map(targetOf).find((t) => t !== undefined);
+  if (typeof value !== 'object' || value === null) return undefined;
+  return Object.entries(value)
+    .filter(([condition]) => condition !== 'types')
+    .map(([, target]) => targetOf(target))
+    .find((t) => t !== undefined);
+}
+
+/**
+ * The app's own import aliases, as a bundler reads them at the root: `imports` in `package.json`, Node's subpath
+ * imports such as `#/*`, and `paths` in `tsconfig.json`, from its `baseUrl`. A package's own name, or a tsconfig
+ * the root's extends, names none here.
+ */
+function aliasesOf(root: string): Alias[] {
+  const aliases: Alias[] = [];
+  const manifest = join(root, 'package.json');
+  const imports = existsSync(manifest) ? (readJsonc(manifest)?.imports as Record<string, unknown> | undefined) : undefined;
+  for (const [pattern, value] of Object.entries(imports ?? {})) {
+    const target = targetOf(value);
+    if (target !== undefined) aliases.push({ pattern, targets: [resolve(root, target)] });
+  }
+  const tsconfig = join(root, 'tsconfig.json');
+  const options = existsSync(tsconfig) ? (readJsonc(tsconfig)?.compilerOptions as Record<string, unknown> | undefined) : undefined;
+  const base = resolve(root, typeof options?.baseUrl === 'string' ? options.baseUrl : '.');
+  for (const [pattern, targets] of Object.entries((options?.paths as Record<string, unknown> | undefined) ?? {})) {
+    if (!Array.isArray(targets)) continue;
+    aliases.push({ pattern, targets: targets.filter((t) => typeof t === 'string').map((t) => resolve(base, t)) });
+  }
+  return aliases;
+}
+
+/** What `specifier` names through `alias`: each target with the part `*` matched, or nothing where it doesn't match. */
+function throughAlias(alias: Alias, specifier: string): string[] {
+  const star = alias.pattern.indexOf('*');
+  if (star === -1) return alias.pattern === specifier ? alias.targets : [];
+  const [before, after] = [alias.pattern.slice(0, star), alias.pattern.slice(star + 1)];
+  if (!specifier.startsWith(before) || !specifier.endsWith(after) || specifier.length < before.length + after.length) return [];
+  const matched = specifier.slice(before.length, specifier.length - after.length);
+  return alias.targets.map((t) => t.replace('*', matched));
+}
+
+/**
+ * The file a specifier names, as a bundler finds it: relative, or through an alias of the app's own (`aliasesOf`);
+ * as written, with an extension, as `./x.js` for `x.ts`, or as a folder's index.
+ */
+function resolver(
+  files: ReadonlySet<string>,
+  extensions: string[],
+  aliases: Alias[],
+): (from: string, specifier: string) => string | undefined {
+  const fileAt = (base: string) => {
     const stem = base.replace(/\.[cm]?jsx?$/, '');
     const candidates = [
       base,
@@ -73,22 +136,42 @@ function resolver(files: ReadonlySet<string>, extensions: string[]): (from: stri
     ];
     return candidates.find((c) => files.has(c));
   };
+  return (from, specifier) => {
+    if (specifier.startsWith('.')) return fileAt(resolve(dirname(from), specifier));
+    for (const alias of aliases) {
+      const found = throughAlias(alias, specifier)
+        .map(fileAt)
+        .find((f) => f !== undefined);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+}
+
+/** How a build splits a catalog: which areas share a lazy locale's file, and the part of its area each key is in. */
+export interface SplitPlan {
+  groups: Groups;
+  parts: Parts;
 }
 
 /**
- * The groups of a split catalog's areas. Areas `keep` names load with the index, together; one no
- * file under `scan.dirs` names is a group of its own.
+ * How a build splits a catalog. Areas `keep` names load with the index, together; one no file under
+ * `scan.dirs` names is a group of its own. Each key of the other areas goes in the part of its area
+ * that holds the keys loading with the same chunks, so the shell carries only the keys its own code
+ * names; keys no file names are a part of their own.
  */
-export function areaGroups(config: ResolvedConfig, generated: Generated, keep?: string[]): Groups {
+export function splitPlan(config: ResolvedConfig, generated: Generated, keep?: string[]): SplitPlan {
   const eager = eagerAreas(generated, keep);
   const lazy = new Set([...areasOf(generated)].filter((a) => !eager.has(a)));
+  const lazyKeys = [...new Set(generated.catalog.messages.map((m) => m.key))].filter((key) => lazy.has(areaOf(key)));
   const files = sourceFiles(config.scan.dirs, config.scan.extensions, [config.out])
     .filter((f) => !NOT_IN_APP.test(f))
     .map((f) => resolve(f));
-  const find = resolver(new Set(files), config.scan.extensions);
+  const find = resolver(new Set(files), config.scan.extensions, aliasesOf(config.root));
 
-  // The module graph, an area a node of its own that each file naming its keys imports.
+  // The module graph, an area and a key each a node of its own that each file naming the key imports.
   const node = (area: string) => `\0${area}`;
+  const keyNode = (key: string) => `\0key:${key}`;
   const statics = new Map<string, string[]>();
   const dynamics = new Map<string, Set<string>>();
   const imported = new Set<string>();
@@ -96,7 +179,7 @@ export function areaGroups(config: ResolvedConfig, generated: Generated, keep?: 
     const code = readFileSync(file, 'utf8');
     const { static: s, dynamic: d } = importsOf(file, code);
     const to = (specifiers: string[]) => specifiers.map((spec) => find(file, spec)).filter((f) => f !== undefined);
-    statics.set(file, [...to(s), ...areasNamed(code, lazy).map(node)]);
+    statics.set(file, [...to(s), ...areasNamed(code, lazy).map(node), ...keysNamed(code, lazyKeys).map(keyNode)]);
     for (const target of to(d)) {
       if (!dynamics.has(target)) dynamics.set(target, new Set());
       dynamics.get(target)!.add(file);
@@ -139,18 +222,38 @@ export function areaGroups(config: ResolvedConfig, generated: Generated, keep?: 
     }
   }
 
+  // The entries that load a node in a chunk of their own: those that load it, less those that find it in memory.
+  const loading = (n: string) => [...(loadedBy.get(n) ?? [])].filter((e) => inMemory.get(e)?.has(n) !== true).toSorted();
+
   const groups = new Map<string, string>();
   const byChunk = new Map<string, string[]>();
-  const sorted = [...lazy].toSorted();
-  for (const area of sorted) {
-    const loading = [...(loadedBy.get(node(area)) ?? [])].filter((e) => inMemory.get(e)?.has(node(area)) !== true).toSorted();
+  for (const area of [...lazy].toSorted()) {
+    const by = loading(node(area));
     // Named by no file read here, so where it lands is unknown: a group of its own.
-    const chunk = loading.length === 0 ? node(area) : loading.join('\n');
+    const chunk = by.length === 0 ? node(area) : by.join('\n');
     if (!byChunk.has(chunk)) byChunk.set(chunk, []);
     byChunk.get(chunk)!.push(area);
   }
   for (const members of [...byChunk.values(), [...eager].toSorted()]) for (const area of members) groups.set(area, members[0]!);
-  return groups;
+
+  // Each area's keys by the chunks that load them, in key order; keys no file names load apart, as one part.
+  const byArea = new Map<string, Map<string, string[]>>();
+  for (const key of lazyKeys.toSorted()) {
+    const area = areaOf(key);
+    const chunk = loading(keyNode(key)).join('\n');
+    if (!byArea.has(area)) byArea.set(area, new Map());
+    const chunks = byArea.get(area)!;
+    if (!chunks.has(chunk)) chunks.set(chunk, []);
+    chunks.get(chunk)!.push(key);
+  }
+  const parts = new Map<string, string>();
+  for (const [area, chunks] of byArea) {
+    const sets = [...chunks.values()];
+    sets.forEach((keys, at) => {
+      for (const key of keys) parts.set(key, sets.length === 1 ? area : `${area}~${at}`);
+    });
+  }
+  return { groups, parts };
 }
 
 /**
@@ -160,9 +263,9 @@ export function areaGroups(config: ResolvedConfig, generated: Generated, keep?: 
 export const areasDir = (config: ResolvedConfig) => join(config.root, 'node_modules', '.prosebook', 'areas');
 
 /**
- * Writes each area's file, and in a build, with `kept`, each lazy locale's part of each group of
- * areas that share a chunk, pruned; in dev an area holds its locales' generated modules whole, so
- * their own updates reach the copies.
+ * Writes each area's file, and in a build, with `kept`, each part's, and each lazy locale's part of
+ * each group of areas that share a chunk, pruned; in dev an area holds its locales' generated
+ * modules whole, so their own updates reach the copies.
  *
  * Beside them a `package.json` says they have side effects: a module imports an area for its `addArea` alone,
  * which a bundler drops where the nearest `package.json` above, the app's own, says `"sideEffects": false`.
@@ -171,9 +274,14 @@ export function writeAreas(config: ResolvedConfig, generated: Generated, kept?: 
   const dir = areasDir(config);
   const where = fileSpecifiers(dir, dir);
   const inline = kept === undefined ? undefined : (_locale: string, entries: Entry[]) => localeExpression(compileLocale(entries, kept));
-  const groups = kept === undefined ? new Map<string, string>() : areaGroups(config, generated, keep);
-  const files = new Map<string, string>([[join(dir, 'package.json'), '{ "sideEffects": true }\n']]);
-  for (const area of areasOf(generated)) files.set(join(dir, areaFile(area)), areaModule(config, generated, area, inline, where, groups));
+  const { groups, parts }: SplitPlan = kept === undefined ? { groups: new Map(), parts: new Map() } : splitPlan(config, generated, keep);
+  const files = new Map<string, string>([
+    [join(dir, 'package.json'), '{ "sideEffects": true }\n'],
+    // The loader reads each key's part from here; in dev there is none, and each area is one part.
+    [join(dir, PARTS_FILE), `${JSON.stringify(Object.fromEntries(parts))}\n`],
+  ]);
+  for (const part of new Set([...areasOf(generated), ...parts.values()]))
+    files.set(join(dir, areaFile(part)), areaModule(config, generated, part, inline, where, groups, parts));
   if (kept !== undefined) {
     for (const lead of new Set(groups.values())) {
       for (const [locale, entries] of generated.entries) {

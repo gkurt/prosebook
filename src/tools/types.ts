@@ -84,7 +84,7 @@ function projectsOf(config: string, seen: Set<string>): string[] {
 }
 
 /** A tsconfig, which may hold comments and trailing commas: nothing where it still isn't JSON. */
-function readJsonc(path: string): Record<string, unknown> | undefined {
+export function readJsonc(path: string): Record<string, unknown> | undefined {
   const text = readFileSync(path, 'utf8')
     .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string?: string) => string ?? '')
     .replace(/,(\s*[}\]])/g, '$1');

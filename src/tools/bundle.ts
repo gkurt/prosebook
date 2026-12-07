@@ -232,7 +232,7 @@ export const inAreas = (entries: Entry[], areas: readonly string[]) => entries.f
 
 /**
  * Each area to the group whose file its lazy locales load from, named by the group's first area: the
- * areas a bundler puts in one chunk (`areaGroups` in `chunks.ts`), so they load in one request.
+ * areas a bundler puts in one chunk (`splitPlan` in `chunks.ts`), so they load in one request.
  */
 export type Groups = ReadonlyMap<string, string>;
 
@@ -257,6 +257,62 @@ export const lazyAreas = (generated: Generated, keep?: string[]) => {
 export function areasNamed(code: string, areas: ReadonlySet<string>): string[] {
   const named = keyRefs(code);
   return [...new Set([...named.exact, ...named.prefixes].map(areaOf))].filter((a) => areas.has(a)).toSorted();
+}
+
+/**
+ * Each key of a split catalog's lazy areas to the part of its area that holds it, in a build: the keys
+ * of an area the same chunks read, so the code naming a key loads only the part holding it
+ * (`splitPlan` in `chunks.ts`). A part is named by its area, or `area~n` where the area has more than one.
+ * Dev reads none, so each area is one part, whole.
+ */
+export type Parts = ReadonlyMap<string, string>;
+
+/** The file beside the area files that holds each key's part (`Parts`), for the loader (`writeAreas`). */
+export const PARTS_FILE = 'parts.json';
+
+/** The area a part holds keys of. */
+export const areaOfPart = (part: string) => part.split('~', 1)[0]!;
+
+/** The part holding `key`: its area where `parts` doesn't split the area. */
+export const partOf = (parts: Parts, key: string) => parts.get(key) ?? areaOf(key);
+
+/** The keys of `keys` that `code` names, by literal or by a prefix a template or a sum leaves. */
+export function keysNamed(code: string, keys: Iterable<string>): string[] {
+  const named = keyRefs(code);
+  return [...keys].filter((key) => isReferenced(key, named));
+}
+
+// Each area's keys in `parts`, once per plan: every module's transform reads them.
+const areaKeys = new WeakMap<Parts, Map<string, string[]>>();
+function keysByArea(parts: Parts): Map<string, string[]> {
+  let byArea = areaKeys.get(parts);
+  if (byArea !== undefined) return byArea;
+  byArea = new Map();
+  for (const key of parts.keys()) {
+    const area = areaOf(key);
+    if (!byArea.has(area)) byArea.set(area, []);
+    byArea.get(area)!.push(key);
+  }
+  areaKeys.set(parts, byArea);
+  return byArea;
+}
+
+/**
+ * Which parts of `areas` hold the keys `code` names, as `areasNamed` finds them. A key `parts` places
+ * is in its part, and a prefix names the part of each key under it.
+ */
+export function partsNamed(code: string, areas: ReadonlySet<string>, parts: Parts): string[] {
+  if (parts.size === 0) return areasNamed(code, areas);
+  const named = keyRefs(code);
+  const found = new Set<string>();
+  const byArea = keysByArea(parts);
+  for (const area of areasNamed(code, areas)) {
+    const keys = (byArea.get(area) ?? []).filter((key) => isReferenced(key, named));
+    // A key no catalog entry has, or an area `parts` doesn't split, reads the area's one part.
+    if (keys.length === 0) found.add(area);
+    for (const key of keys) found.add(partOf(parts, key));
+  }
+  return [...found].toSorted();
 }
 
 /**
@@ -303,26 +359,28 @@ export function splitIndex(config: ResolvedConfig, generated: Generated, keep?: 
 export type Inline = (locale: string, entries: Entry[]) => string;
 
 /**
- * An area's module: registers its messages in the locales that ship with it, and loaders for the
- * rest, and waits until every copy holds it. In a build, `inline` writes the first, and each of the
- * rest loads its part of the area's group, shared with the areas `groups` puts beside it, which the
- * copy takes only this area's keys from; in dev, without it, each locale is its generated module
- * whole, so an edit updates it as it would without splitting.
+ * A part's module: registers its messages in the locales that ship with it, and loaders for the
+ * rest, and waits until every copy holds it. In a build, `inline` writes the first, the keys `parts`
+ * puts in the part, and each of the rest loads its part of the area's group, shared with the areas
+ * `groups` puts beside it, which the copy takes only this area's keys from; in dev, without it, each
+ * locale is its generated module whole, so an edit updates it as it would without splitting.
  */
 export function areaModule(
   config: ResolvedConfig,
   generated: Generated,
-  area: string,
+  part: string,
   inline?: Inline,
   where = VIRTUAL,
   groups: Groups = new Map(),
+  parts: Parts = new Map(),
 ): string {
+  const area = areaOfPart(part);
   const lines = ["import { addArea } from 'prosebook';"];
   const messages: string[] = [];
   const loaders: string[] = [];
   for (const [locale, entries] of generated.entries) {
     const name = JSON.stringify(locale);
-    const own = inAreas(entries, [area]);
+    const own = inAreas(entries, [area]).filter(([key]) => partOf(parts, key) === part);
     const whole = JSON.stringify(where.generated(generatedPath(config, locale)));
     if (locale === config.source || config.bundled.includes(locale)) {
       if (inline !== undefined) {
@@ -337,8 +395,10 @@ export function areaModule(
       loaders.push(`${name}: () => import(${JSON.stringify(where.area(groups.get(area) ?? area, locale))})`);
     }
   }
-  const args = [JSON.stringify(splitId(config)), JSON.stringify(area), `{ ${messages.join(', ')} }`, `{ ${loaders.join(', ')} }`];
-  lines.push(`await addArea(${args.join(', ')});`, '');
+  const args = [JSON.stringify(splitId(config)), JSON.stringify(part), `{ ${messages.join(', ')} }`, `{ ${loaders.join(', ')} }`];
+  // With every locale in the module, the copies hold the part as `addArea` returns, so nothing waits: a module that
+  // awaits makes each module importing it wait too, which a bundler keeps out of the chunks it would merge it into.
+  lines.push(`${loaders.length === 0 ? 'void ' : 'await '}addArea(${args.join(', ')});`, '');
   return lines.join('\n');
 }
 

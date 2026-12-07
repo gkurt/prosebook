@@ -20,9 +20,9 @@ const BUDGETS: Record<string, number> = {
   runtime: 4800,
   react: 5600,
   preact: 5600,
-  vue: 5600,
-  solid: 5450,
-  svelte: 5350,
+  vue: 5650,
+  solid: 5500,
+  svelte: 5400,
 };
 
 const EXTERNAL = ['react', 'react/*', 'react-dom', 'preact', 'preact/*', 'vue', 'solid-js', 'solid-js/*', 'svelte', 'svelte/*', '*.svelte'];

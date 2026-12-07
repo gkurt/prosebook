@@ -55,13 +55,13 @@ const written = (root: string) => new Map(readdirSync(join(root, 'dist')).map((f
 
 const splitFiles = {
   ...files,
-  'copy/catalog/cart.yaml': 'cart.title: Your cart\ncart.unused: Unused cart message\n',
+  'copy/catalog/cart.yaml': 'cart.badge: Cart badge\ncart.title: Your cart\ncart.unused: Unused cart message\n',
   'copy/locales/de.yaml': 'app.used: Benutzte Nachricht\napp.unused: Unbenutzte Nachricht\ncart.title: Ihr Warenkorb\n',
   'src/main.js': [
     "import { createCopy } from 'prosebook';",
     "import { catalog } from './copy/index.js';",
     'const copy = createCopy(catalog);',
-    "copy.setLocale('de').then(() => console.log(copy.t('app.used')));",
+    "copy.setLocale('de').then(() => console.log(copy.t('app.used'), copy.t('cart.badge')));",
     "import('./cart.js').then((cart) => console.log(cart.title(copy)));",
   ].join('\n'),
   'src/cart.js': "export const title = (copy) => copy.t('cart.title');\n",
@@ -122,12 +122,14 @@ describe.each(BUNDLERS)('%s', (_name, bundler) => {
     expect(js).toContain('en-XA');
   });
 
-  test('a split build brings each area with the chunk that reads it, pruned', async () => {
+  test('a split build brings each key with the chunk that reads it, pruned', async () => {
     const { config, error } = await build(bundler, 'production', splitFiles, { split: true });
     expect(error).toBeUndefined();
     const out = written(config.root);
     const main = out.get('main.js') ?? '';
     expect(main).toContain('Used message');
+    // The shell reads one key of the cart's area, which ships with it alone.
+    expect(main).toContain('Cart badge');
     expect(main).not.toContain('Your cart');
     const chunks = [...out].filter(([name]) => name !== 'main.js').map(([, js]) => js);
     expect(chunks.some((js) => js.includes('Your cart'))).toBe(true);

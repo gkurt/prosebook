@@ -71,9 +71,12 @@ Runtime (`prosebook`, `prosebook/react`, `prosebook/react/server`, `prosebook/pr
   for `nextChange`, and, with `live`, the soonest unclaimed one waited for while watched, which bumps
   `version`. `clock.ts`: the one timer every wait shares, re-checked when a hidden tab shows.
 - `src/runtime/copy.ts`: `createCopy`, `defineCatalog`: lookup, fallback chain, lazy loading, subscribe.
-  A copy's layer per locale fills area by area. A catalog that isn't split is one area, `''`; a split
-  one (`split`) starts empty and takes each area `addArea` registers, by `split.id` in a registry of
-  the module's own, so an area loading after a dev edit ran the index again still reaches its copies.
+  A copy's layer per locale fills part by part. A catalog that isn't split is one part, `''`; a split
+  one (`split`) starts empty and takes each part `addArea` registers, by `split.id` in a registry of
+  the module's own, so a part loading after a dev edit ran the index again still reaches its copies. A
+  part is some keys of one area, named `area` or `area~n` (`areaOfPart`); the layer's `areas` holds each
+  part's name and area, a lazy locale's file the whole area's keys, and a key's report of an area not
+  loaded waits for no part of the area at all.
   A server build's catalog may list `areaFiles`, each area's file per lazy locale in the split client,
   which a copy hands to `preload` as it reads each area, once per file, for the page to link.
   Its formatters and collators (`compare`, `collator`) are cached by kind and options as JSON, and by the
@@ -389,14 +392,18 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   resolved, and fails on one missing with the fix. It leaves the pseudo-locale out (`withoutPseudo`) and loads `buildIndex` in place of the
   generated index, which lists every locale `generated` holds; the split index and areas read the same.
   Metro alone still generates as its config loads, since it reads the same config to serve and to bundle.
-  And splitting, which every integration shares: `splitIndex`, `areaModule` (its build `inline`
-  given by each bundler: Vite's placeholders, Bun's and Next's pruned code), `areasNamed`,
+  And splitting, which every integration shares: `splitIndex`, `areaModule` (a part's module, its build
+  `inline` given by each bundler: Vite's placeholders, Bun's and Next's pruned code), `partsNamed`,
   `importingAreas`, each writing imports through `Specifiers`: `VIRTUAL` for Vite's and Bun's virtual
-  modules, `fileSpecifiers` for Next's area files. In a build a lazy locale's part is per group of
-  areas (`Groups`, each led by its first area), which `chunks.ts`'s `areaGroups` reads ahead of the
-  build from the imports under `scan.dirs`: areas loaded by the same entries, the app's own and each
-  dynamic import, less those that load once the area is already in memory, as Rollup chunks them.
-  A wrong guess costs a request, never a message, as the copy takes each area's own keys.
+  modules, `fileSpecifiers` for Next's area files. A part's module awaits `addArea` only where a locale
+  loads lazily. A module that awaits makes each importer wait too, and Rollup keeps such modules out of
+  the chunks it would merge them into. In a build `chunks.ts`'s `splitPlan` reads ahead of the build,
+  from the imports under `scan.dirs`, relative or through the app's own aliases (`aliasesOf`:
+  `imports` in `package.json`, `paths` in `tsconfig.json`), what the entries load, the app's own and
+  each dynamic import, less what loads once already in memory, as Rollup chunks them. From that come
+  the `Groups` of areas a lazy locale's file is per, each led by its first area, and the `Parts`, each
+  area's keys by the entries loading them. A wrong guess costs a request or a part loaded early, never
+  a message, as every module imports the part of each key it names.
 - `src/vite.ts`: regenerate on change, prune in builds. Its `transform` runs `pre`, so keys and reads
   are found in the source as written (JSX, lines, `prosebook-ignore`); `prune: 'strict'`, the
   default, fails in `buildEnd` on a read `unseenReads` reports. `root` names the config's folder for
@@ -411,10 +418,11 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   plugin imports only from JSX modules (a Vue or Svelte page has none), there before any copy, in frameworks that write
   their own HTML too. `prosebook()` answers that plugin and, where deictic is installed, a promise of deictic's Vite plugin with
   the copy inspector (`copyInspector`, `added`), which Vite awaits and merges into an app's own deictic. With `split`, in the browser only, the index is loaded as a catalog with no
-  messages, each module naming an area's keys gets `import "virtual:prosebook/area/<area>"` appended
-  (imports run first wherever they sit, so no line moves), and the area module awaits `addArea` with
-  its messages, in a build as placeholders filled per area in `renderChunk`, its lazy locales
-  `virtual:prosebook/area/<group>/<locale>`, the group's part, groups read in `buildStart`; in dev the generated locale modules whole, so their hot
+  messages, each module naming an area's keys gets `import "virtual:prosebook/area/<part>"` appended
+  for the part of each (imports run first wherever they sit, so no line moves), and the part's module
+  calls `addArea` with its messages, in a build as placeholders filled with the part's keys in
+  `renderChunk`, its lazy locales `virtual:prosebook/area/<group>/<locale>`, the group's file, the plan
+  read in `buildStart`; in dev each area is one part, its generated locale modules whole, so their hot
   updates work unchanged and the copy keeps only the areas it holds. A split client build writes each
   area's file per lazy locale to `node_modules/.prosebook/area-files.json` in `generateBundle`, and the
   server build after it loads the index with them as its catalog's `areaFiles`.
@@ -434,7 +442,7 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   edit) and in builds (pruned); the
   index's browser rule hands over the split index, and a rule per source extension under `scan.dirs`,
   in the browser, not foreign, and matched by content (a quote, then an area), runs the loader to
-  append the area imports. An app's own rule for a glob ours shares stays, first, in a list. Turbopack only: Next 16 fails
+  append the part imports, each key's part read from `parts.json` beside the area files, which a build writes. An app's own rule for a glob ours shares stays, first, in a list. Turbopack only: Next 16 fails
   a Turbopack build whose config has a `webpack` key. Its export has a `default` condition, since Next
   `require`s the config.
 - `src/webpack.ts`: `ProsebookPlugin`, for webpack and Rspack. Its rule is added as the plugin is applied, before the

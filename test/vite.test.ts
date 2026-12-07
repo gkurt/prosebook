@@ -182,6 +182,90 @@ test('a split build loads each area with the code that reads it, and each lazy l
   expect(await main.later('en', 'de')).toBe('Warenkorbseite');
 });
 
+test('a split build ships each key of an area with the code naming it, so the shell carries only its own', async () => {
+  const config = await generated(
+    {
+      'copy/catalog/app.yaml': 'app.title: Shop front\napp.cart: Cart heading\napp.status.open: Status open\n',
+      'copy/locales/de/app.yaml': 'app.title: Ladenfront\napp.cart: Warenkorbkopf\napp.status.open: Status offen\n',
+      'src/cart.ts': [
+        'export const heading = (copy: { t(key: string): string }, state: string) =>',
+        "  [copy.t('app.cart'), copy.t(`app.status.${state}`)];",
+      ].join('\n'),
+      'src/main.ts': [
+        "import { createCopy } from 'prosebook';",
+        "import { catalog } from './copy/index.ts';",
+        'export async function page(locale: string) {',
+        '  const errors: string[] = [];',
+        '  const copy = createCopy(catalog, { locale, onError: (e) => errors.push(e.message) });',
+        '  await copy.ready;',
+        "  const { heading } = await import('./cart.ts');",
+        "  return [copy.t('app.title'), ...heading(copy, 'open'), ...errors];",
+        '}',
+      ].join('\n'),
+    },
+    { require: [] },
+  );
+  const outDir = join(config.root, 'dist');
+  await build({
+    root: config.root,
+    logLevel: 'silent',
+    configFile: false,
+    plugins: [prosebook({ config: { require: [] }, split: true })],
+    resolve: { alias: [{ find: /^prosebook$/, replacement: join(import.meta.dir, '..', 'src', 'index.ts') }] },
+    build: { outDir, minify: false, lib: { entry: join(config.root, 'src', 'main.ts'), formats: ['es'], fileName: 'main' } },
+  });
+  const files = new Map(readdirSync(outDir).map((f) => [f, readFileSync(join(outDir, f), 'utf8')]));
+  const holding = (text: string) => [...files].filter(([, js]) => js.includes(text)).map(([f]) => f);
+  // The shell's key ships in the entry; the route's keys, the template's too, ship beside the route alone.
+  expect(holding('Shop front')).toEqual(['main.js']);
+  expect(holding('Cart heading')).toHaveLength(1);
+  expect(holding('Cart heading')).not.toContain('main.js');
+  expect(holding('Status open')).toEqual(holding('Cart heading'));
+  // A lazy locale still loads the area in one file, for both parts.
+  expect(holding('Warenkorbkopf')).toEqual(holding('Ladenfront'));
+
+  const main = (await import(join(outDir, 'main.js'))) as { page: (locale: string) => Promise<string[]> };
+  expect(await main.page('en')).toEqual(['Shop front', 'Cart heading', 'Status open']);
+  expect(await main.page('de')).toEqual(['Ladenfront', 'Warenkorbkopf', 'Status offen']);
+});
+
+test('a split build with every locale shipped waits on nothing, so its parts merge into the chunks naming them', async () => {
+  const config = await generated(
+    {
+      'copy/catalog/app.yaml': 'app.title: Shop front\napp.cart: Cart heading\n',
+      'src/cart.ts': "export const heading = (copy: { t(key: string): string }) => copy.t('app.cart');",
+      'src/main.ts': [
+        "import { createCopy } from 'prosebook';",
+        "import { catalog } from './copy/index.ts';",
+        'export async function page() {',
+        '  const copy = createCopy(catalog);',
+        "  const { heading } = await import('./cart.ts');",
+        "  return [copy.t('app.title'), heading(copy)];",
+        '}',
+      ].join('\n'),
+    },
+    { require: [] },
+  );
+  const outDir = join(config.root, 'dist');
+  await build({
+    root: config.root,
+    logLevel: 'silent',
+    configFile: false,
+    plugins: [prosebook({ config: { require: [] }, split: true })],
+    resolve: { alias: [{ find: /^prosebook$/, replacement: join(import.meta.dir, '..', 'src', 'index.ts') }] },
+    build: { outDir, minify: false, lib: { entry: join(config.root, 'src', 'main.ts'), formats: ['es'], fileName: 'main' } },
+  });
+  const files = new Map(readdirSync(outDir).map((f) => [f, readFileSync(join(outDir, f), 'utf8')]));
+  const holding = (text: string) => [...files].filter(([, js]) => js.includes(text)).map(([f]) => f);
+  // Each part ships in the chunk of the code naming it, as no module of its own.
+  expect(holding('Shop front')).toEqual(['main.js']);
+  expect(holding('Cart heading')).toEqual(holding('heading = '));
+  expect([...files.values()].join('\n')).not.toMatch(/await addArea/);
+
+  const main = (await import(join(outDir, 'main.js'))) as { page: () => Promise<string[]> };
+  expect(await main.page()).toEqual(['Shop front', 'Cart heading']);
+});
+
 test("a split build loads a lazy locale's areas in one file per chunk", async () => {
   const config = await generated(route, { require: [] });
   const outDir = join(config.root, 'dist');

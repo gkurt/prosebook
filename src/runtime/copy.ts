@@ -88,10 +88,13 @@ export interface Catalog<M extends MessageShapes = MessageShapes, L extends stri
   readonly '~messages'?: M;
 }
 
-/** A split catalog's areas, as they load, and each copy's hook for taking a new one in. */
+/**
+ * A split catalog's parts, as they load, and each copy's hook for taking a new one in. A part holds
+ * some keys of one area, and is named `area` or `area~n` (`areaOfPart`).
+ */
 interface Registry {
-  areas: Map<string, Pieces>;
-  copies: Set<(area: string) => Promise<unknown>>;
+  parts: Map<string, Pieces>;
+  copies: Set<(part: string) => Promise<unknown>>;
 }
 
 // By `split.id`, not by catalog: in dev an edit runs the index again, and an area that loads after it
@@ -100,21 +103,22 @@ const registries = new Map<string, Registry>();
 
 function registry(id: string): Registry {
   let r = registries.get(id);
-  if (r === undefined) registries.set(id, (r = { areas: new Map(), copies: new Set() }));
+  if (r === undefined) registries.set(id, (r = { parts: new Map(), copies: new Set() }));
   return r;
 }
 
 /**
- * Adds an area's messages to a split catalog. Called by generated code, from a module beside the code
- * that reads the area; settles once every copy holds the area in its locale, so that code's first
- * render reads it. A locale that fails to load reads in its fallback, and is reported.
+ * Adds a part of an area to a split catalog: in a build, the keys of the area the same chunks read;
+ * in dev, the whole area. Called by generated code, from a module beside the code that reads the
+ * part; settles once every copy holds the part in its locale, so that code's first render reads it.
+ * A locale that fails to load reads in its fallback, and is reported.
  */
-export async function addArea(id: string, area: string, messages: Pieces['messages'], loaders: Pieces['loaders']): Promise<void> {
+export async function addArea(id: string, part: string, messages: Pieces['messages'], loaders: Pieces['loaders']): Promise<void> {
   const r = registry(id);
-  if (r.areas.has(area)) return;
-  r.areas.set(area, { messages, loaders });
-  for (const result of await Promise.allSettled([...r.copies].map((take) => take(area))))
-    if (result.status === 'rejected') console.error(`prosebook: the ${area} area did not load:`, result.reason);
+  if (r.parts.has(part)) return;
+  r.parts.set(part, { messages, loaders });
+  for (const result of await Promise.allSettled([...r.copies].map((take) => take(part))))
+    if (result.status === 'rejected') console.error(`prosebook: the ${part} part did not load:`, result.reason);
 }
 
 /**
@@ -258,13 +262,19 @@ export interface Copy<M extends MessageShapes = MessageShapes, L extends string 
   at(this: void, time: number, run: () => void): () => void;
 }
 
-/** A locale's messages, from each area loaded in it so far. */
+/**
+ * A locale's messages, from each part loaded in it so far, with the names of those parts and their areas, whose keys an
+ * edit in dev swaps in. A part's name is its area's only where the part is the whole area.
+ */
 type Layer = { messages: CompiledMessages; h: Helpers; areas: Set<string> };
 
 /** The one area of a catalog that isn't split. */
 const WHOLE = '';
 
 const areaOf = (key: string) => key.slice(0, key.indexOf('.'));
+
+/** The area a part of a split catalog holds keys of: `cart` of `cart~1`. */
+const areaOfPart = (part: string) => part.split('~')[0]!;
 
 function pick(messages: CompiledMessages, keep: (key: string) => boolean): CompiledMessages {
   const out: Record<string, Compiled> = {};
@@ -317,8 +327,8 @@ export function createCopy<M extends MessageShapes, L extends string>(catalog: C
       due: times?.due,
     });
 
-  const areas = () => (split === undefined ? [WHOLE] : [...split.areas.keys()]);
-  const piecesOf = (area: string): Pieces<L> => (area === WHOLE ? catalog : split!.areas.get(area)!);
+  const parts = () => (split === undefined ? [WHOLE] : [...split.parts.keys()]);
+  const piecesOf = (part: string): Pieces<L> => (part === WHOLE ? catalog : split!.parts.get(part)!);
 
   function layerOf(l: L): Layer {
     let layer = loaded.get(l);
@@ -326,18 +336,26 @@ export function createCopy<M extends MessageShapes, L extends string>(catalog: C
     return layer;
   }
 
-  function take(l: L, area: string, messages: CompiledMessages) {
+  function take(l: L, part: string, messages: CompiledMessages) {
     const layer = layerOf(l);
-    layer.areas.add(area);
-    // In dev an area is handed its locales whole; only the area's own keys are its.
-    layer.messages = area === WHOLE ? messages : { ...layer.messages, ...pick(messages, (key) => areaOf(key) === area) };
+    const area = areaOfPart(part);
+    layer.areas.add(part).add(area);
+    // In dev an area is handed its locales whole, and a lazy locale's file holds a group of areas; only the area's own
+    // keys are its. A split layer's messages are its own, so each part adds to them in place.
+    layer.messages =
+      part === WHOLE
+        ? messages
+        : Object.assign(
+            layer.messages,
+            pick(messages, (key) => areaOf(key) === area),
+          );
   }
 
-  function takeBundled(area: string) {
-    for (const [l, messages] of Object.entries(piecesOf(area).messages) as [L, CompiledMessages][]) take(l, area, messages);
+  function takeBundled(part: string) {
+    for (const [l, messages] of Object.entries(piecesOf(part).messages) as [L, CompiledMessages][]) take(l, part, messages);
   }
 
-  for (const area of areas()) takeBundled(area);
+  for (const part of parts()) takeBundled(part);
 
   let locale = catalog.source;
   let chain: Layer[] = layers(chainOf(locale, catalog.locales, catalog.source));
@@ -359,11 +377,11 @@ export function createCopy<M extends MessageShapes, L extends string>(catalog: C
     changed();
   });
 
-  // An area that loads after the copy was made comes in, in the locale shown and the one being switched to.
-  split?.copies.add(async (area) => {
-    takeBundled(area);
+  // A part that loads after the copy was made comes in, in the locale shown and the one being switched to.
+  split?.copies.add(async (part) => {
+    takeBundled(part);
     const locales = new Set([...chainOf(locale, catalog.locales, catalog.source), ...wanted]);
-    await Promise.all([...locales].map((l) => load(l, area)));
+    await Promise.all([...locales].map((l) => load(l, part)));
     changed();
   });
 
@@ -371,21 +389,21 @@ export function createCopy<M extends MessageShapes, L extends string>(catalog: C
     return locales.map(layerOf);
   }
 
-  function load(l: L, area: string): Promise<void> {
-    if (loaded.get(l)?.areas.has(area) === true) return Promise.resolve();
-    const id = `${area}/${l}`;
+  function load(l: L, part: string): Promise<void> {
+    if (loaded.get(l)?.areas.has(part) === true) return Promise.resolve();
+    const id = `${part}/${l}`;
     let p = pending.get(id);
     if (p === undefined) {
       // oxlint-disable-next-line typescript/no-unsafe-enum-assignment -- `L` is a string union, not an enum; the rule misreads the mapped type
-      const loader = piecesOf(area).loaders[l];
+      const loader = piecesOf(part).loaders[l];
       if (loader === undefined) {
         if (split === undefined) return Promise.reject(new Error(`prosebook: no messages for locale "${l}"`));
-        // An area with nothing translated in a locale has no loader for it.
-        take(l, area, {});
+        // A part with nothing translated in a locale has no loader for it.
+        take(l, part, {});
         return Promise.resolve();
       }
       p = loader().then((mod) => {
-        take(l, area, mod.default);
+        take(l, part, mod.default);
         pending.delete(id);
       });
       p.catch(() => pending.delete(id));
@@ -399,7 +417,7 @@ export function createCopy<M extends MessageShapes, L extends string>(catalog: C
     const ticket = ++latest;
     const locales = chainOf(target, catalog.locales, catalog.source);
     wanted = locales;
-    await Promise.all(locales.flatMap((l) => areas().map((area) => load(l, area))));
+    await Promise.all(locales.flatMap((l) => parts().map((part) => load(l, part))));
     // A slower load must not undo a later switch.
     if (ticket !== latest || target === locale) return;
     locale = target;
@@ -435,7 +453,8 @@ export function createCopy<M extends MessageShapes, L extends string>(catalog: C
     const found = find(key);
     if (found === undefined) {
       const area = areaOf(key);
-      if (split !== undefined && !split.areas.has(area) && catalog.split!.areas.includes(area)) {
+      // An area none of whose parts has loaded; a part of it may yet.
+      if (split !== undefined && !parts().some((part) => areaOfPart(part) === area) && catalog.split!.areas.includes(area)) {
         const fix = `name one of its keys in the module that reads it, or keep it: \`keep: ['${area}.*']\``;
         report(new Error(`the ${area} area has not loaded: ${fix}`), key, locale);
       }

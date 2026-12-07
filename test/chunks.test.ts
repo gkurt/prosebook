@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { areaGroups } from '#src/tools/chunks.ts';
+import { splitPlan } from '#src/tools/chunks.ts';
 import { generate } from '#src/tools/generate.ts';
 import { fixture } from './fixture.ts';
 
@@ -26,7 +26,7 @@ test('areas group as a bundler chunks the modules naming them, by the entries th
     },
     { require: [] },
   );
-  const groups = areaGroups(config, generate(config), ['promo.*', 'banner.*']);
+  const { groups } = splitPlan(config, generate(config), ['promo.*', 'banner.*']);
   expect(Object.fromEntries(groups)).toEqual({
     app: 'app',
     nav: 'app',
@@ -38,4 +38,44 @@ test('areas group as a bundler chunks the modules naming them, by the entries th
     banner: 'banner',
     promo: 'banner',
   });
+});
+
+test("an area's keys part by the chunks that load the code naming them, and keys no code names part alone", () => {
+  const config = fixture(
+    {
+      'copy/catalog/app.yaml': ['app.both: Both', 'app.cart: Cart', 'app.orphan: Orphan', 'app.title: Title'].join('\n'),
+      'copy/catalog/cart.yaml': 'cart.a: A\ncart.b: B\n',
+      'src/main.ts': "t('app.title'); t('app.both');\nexport const cart = () => import('./cart.ts');",
+      // The shell's key, read in the route too, is in memory whenever the route loads.
+      'src/cart.ts': "t('app.cart'); t('app.both'); t('cart.a'); t('cart.b');",
+    },
+    { require: [] },
+  );
+  const { parts } = splitPlan(config, generate(config));
+  expect(Object.fromEntries(parts)).toEqual({
+    'app.both': 'app~0',
+    'app.title': 'app~0',
+    'app.cart': 'app~1',
+    'app.orphan': 'app~2',
+    // An area the same chunks read whole is one part, named by its area.
+    'cart.a': 'cart',
+    'cart.b': 'cart',
+  });
+});
+
+test("the app's own aliases resolve as its bundler reads them, so a module imported through one loads with its importer", () => {
+  const config = fixture(
+    {
+      'copy/catalog/app.yaml': 'app.a: A\napp.b: B\napp.c: C\napp.d: D\n',
+      'package.json': JSON.stringify({ name: 'app', imports: { '#/*': { types: './types/*', default: './src/*' } } }),
+      'tsconfig.json': '{\n  // Comments, as a tsconfig may hold.\n  "compilerOptions": { "paths": { "@/*": ["./src/*"] } },\n}\n',
+      'src/main.ts': "import '#/head.ts';\nimport '@/foot';\nt('app.a');\nexport const page = () => import('#/page.ts');",
+      'src/head.ts': "t('app.b');",
+      'src/foot.ts': "t('app.c');",
+      'src/page.ts': "t('app.d');",
+    },
+    { require: [] },
+  );
+  const { parts } = splitPlan(config, generate(config));
+  expect(Object.fromEntries(parts)).toEqual({ 'app.a': 'app~0', 'app.b': 'app~0', 'app.c': 'app~0', 'app.d': 'app~1' });
 });
