@@ -1,3 +1,13 @@
+## prosebook@0.37.0
+
+### `split` ships each key with the code naming it, not each area
+
+A shell naming one key of an area used to carry the whole area. Each area's keys now part by the chunks that load the code naming them, so the shell carries only its own keys. A part with every locale in the bundle doesn't wait on a top-level `await`, so its messages merge into the chunk naming them. The build follows `imports` in `package.json` and `paths` in `tsconfig.json` to see where each module loads, as aliases such as `#/` are. Lazy locales still load area by area, a file per chunk.
+
+### `serverOnly` keeps the keys only a server reads out of the browser
+
+An API's error messages shipped to the page wherever the code there named them, as a contract the server and the page share does. `prosebook({ serverOnly: ['api-errors.*'] })` names keys a build for the browser drops whatever names them, split or not, under Vite, Bun, Next, webpack and Rspack. A server build keeps the ones its code names.
+
 ## prosebook@0.36.1
 
 ### A relative time reads one day until 42 hours
