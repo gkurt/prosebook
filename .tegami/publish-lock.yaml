@@ -1,44 +1,48 @@
 core:changelogs:
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### A relative time reads one day until 42 hours\n\nA time 38 hours back read \"2 days ago\", while a heading going by the calendar said \"Yesterday\" above it. A day now rounds up to two only from 42 hours, as other date libraries count, so it reads \"yesterday\". The other units round as before.\n"
-    filename: relative-yesterday.md
+  - content: "---\npackages:\n  prosebook:\n    type: minor\n---\n\n### `split` ships each key with the code naming it, not each area\n\nA shell naming one key of an area used to carry the whole area. Each area's keys now part by the chunks that load the code naming them, so the shell carries only its own keys. A part with every locale in the bundle doesn't wait on a top-level `await`, so its messages merge into the chunk naming them. The build follows `imports` in `package.json` and `paths` in `tsconfig.json` to see where each module loads, as aliases such as `#/` are. Lazy locales still load area by area, a file per chunk.\n"
+    filename: split-by-key.md
+    v: 0.0.0
+  - content: "---\npackages:\n  prosebook:\n    type: minor\n---\n\n### `serverOnly` keeps the keys only a server reads out of the browser\n\nAn API's error messages shipped to the page wherever the code there named them, as a contract the server and the page share does. `prosebook({ serverOnly: ['api-errors.*'] })` names keys a build for the browser drops whatever names them, split or not, under Vite, Bun, Next, webpack and Rspack. A server build keeps the ones its code names.\n"
+    filename: server-only-keys.md
     v: 0.0.0
 core:packages:
   - changelogIds:
-      - relative-yesterday.md
+      - split-by-key.md
+      - server-only-keys.md
     id: npm:prosebook
     updated: true
   - id: npm:site
     updated: false
-  - id: npm:example-rspack
+  - id: npm:example-vite
+    updated: false
+  - id: npm:example-tanstack-start
+    updated: false
+  - id: npm:example-preact
     updated: false
   - id: npm:example-vue
     updated: false
-  - id: npm:example-solid
+  - id: npm:example-rspack
     updated: false
-  - id: npm:example-tanstack-start
+  - id: npm:example-svelte
     updated: false
   - id: npm:example-node
     updated: false
   - id: npm:example-next
     updated: false
-  - id: npm:example-vite
-    updated: false
-  - id: npm:example-svelte
-    updated: false
-  - id: npm:example-preact
-    updated: false
   - id: npm:example-bun
+    updated: false
+  - id: npm:example-solid
     updated: false
 npm:packages:
   - id: npm:prosebook
   - id: npm:site
-  - id: npm:example-rspack
-  - id: npm:example-vue
-  - id: npm:example-solid
+  - id: npm:example-vite
   - id: npm:example-tanstack-start
+  - id: npm:example-preact
+  - id: npm:example-vue
+  - id: npm:example-rspack
+  - id: npm:example-svelte
   - id: npm:example-node
   - id: npm:example-next
-  - id: npm:example-vite
-  - id: npm:example-svelte
-  - id: npm:example-preact
   - id: npm:example-bun
+  - id: npm:example-solid
