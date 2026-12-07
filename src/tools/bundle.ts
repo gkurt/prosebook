@@ -274,7 +274,7 @@ export function areasNamed(code: string, areas: ReadonlySet<string>): string[] {
  * Each key of a split catalog's lazy areas to the part of its area that holds it, in a build: the keys
  * of an area the same chunks read, so the code naming a key loads only the part holding it
  * (`splitPlan` in `chunks.ts`). A part is named by its area, or `area~n` where the area has more than one.
- * Dev reads none, so each area is one part, whole.
+ * Without a plan, as in a server run's split page, each area is one part, whole.
  */
 export type Parts = ReadonlyMap<string, string>;
 

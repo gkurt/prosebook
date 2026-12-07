@@ -420,13 +420,13 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   first, which holds the dev hooks, the record of reads and, where the inspector is on, deictic's client, which deictic's
   plugin imports only from JSX modules (a Vue or Svelte page has none), there before any copy, in frameworks that write
   their own HTML too. `prosebook()` answers that plugin and, where deictic is installed, a promise of deictic's Vite plugin with
-  the copy inspector (`copyInspector`, `added`), which Vite awaits and merges into an app's own deictic. With `split`, in the browser only, the index is loaded as a catalog with no
+  the copy inspector (`copyInspector`, `added`), which Vite awaits and merges into an app's own deictic. With `split`, in a build for the browser only, the index is loaded as a catalog with no
   messages, each module naming an area's keys gets `import "virtual:prosebook/area/<part>"` appended
   for the part of each (imports run first wherever they sit, so no line moves), and the part's module
   calls `addArea` with its messages, in a build as placeholders filled with the part's keys in
   `renderChunk`, its lazy locales `virtual:prosebook/area/<group>/<locale>`, the group's file, the plan
-  read in `buildStart`; in dev each area is one part, its generated locale modules whole, so their hot
-  updates work unchanged and the copy keeps only the areas it holds. A split client build writes each
+  read in `buildStart`. Dev doesn't split, as `splitting` needs `building`. The generated modules load whole,
+  with their hot updates. A split client build writes each
   area's file per lazy locale to `node_modules/.prosebook/area-files.json` in `generateBundle`, and the
   server build after it loads the index with them as its catalog's `areaFiles`.
   `src/cli.ts`: the `prosebook` command. `configAt` gives `lint` and `scan` a project with no config file and no
@@ -441,8 +441,8 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   Refresh, updates the copies. Where deictic is installed, the dev config is wrapped in its `withDeictic` too, with the
   copy inspector, which an app's own `withDeictic` around it merges. With `split`, Turbopack having no
   virtual modules, the areas are files under `node_modules/.prosebook/areas` (`areaFile`), foreign
-  code to Turbopack, written by `writeAreas` (`chunks.ts`, which webpack's plugin shares) in dev (whole, rewritten on each
-  edit) and in builds (pruned); the
+  code to Turbopack, written by `writeAreas` (`chunks.ts`, which webpack's plugin shares) in a build, pruned. Dev's
+  rules don't split; the
   index's browser rule hands over the split index, and a rule per source extension under `scan.dirs`,
   in the browser, not foreign, and matched by content (a quote, then an area), runs the loader to
   append the part imports, each key's part read from `parts.json` beside the area files, which a build writes. An app's own rule for a glob ours shares stays, first, in a list. Turbopack only: Next 16 fails
@@ -453,7 +453,7 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   fills before each compile: Rspack fixes a rule's options when it reads the config. Production mode prunes as Next does
   (`scanSources`, the index from `buildIndex`); otherwise each locale self-accepts through `import.meta.webpackHot` and hands
   its messages to the copies (`notifyingLocale`), and the index accepts its update unless the locales changed. Watching, it
-  regenerates through `watchCatalog`. With `split`, in a build for the browser, it does as Next does, with the area files
+  regenerates through `watchCatalog`. With `split`, in a production build for the browser, it does as Next does, with the area files
   `writeAreas` (`chunks.ts`) writes under `node_modules/.prosebook/areas`, with a `package.json` saying they have side effects
   (an app's `"sideEffects": false` would drop their imports), and a second rule over the app's source under `scan.dirs`
   (`sourceTest`), whose options the registry holds under `SOURCES`, appending the area imports. In development mode, where
@@ -475,7 +475,7 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   inspector last, as Bun loads with the first `onLoad` that answers. `inspector()` is deictic's endpoints with the
   plugin, as `Bun.serve` routes (awaited); the Bun example imports it only in dev, and the example's build marks the
   module external.
-  With `split`, areas are modules of its own namespace, and the source under `scan.dirs` is loaded
+  With `split`, out of the dev server, areas are modules of its own namespace, and the source under `scan.dirs` is loaded
   here to append their imports, as Bun has no transform hook. A full-stack `Bun.build` loads each
   module once per side and names it in `onLoad`'s `side`, not in Bun's types (a server's own build
   names `server` too); only `client` splits. A split build turns on Bun's metafile, which names the

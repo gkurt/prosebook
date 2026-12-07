@@ -293,7 +293,7 @@ test("a full-stack split build fills in the server's area files once the page's 
   expect(text(files[1]!)).toContain('Ladenfront');
 });
 
-test("under Bun's dev server, a split catalog serves each area its generated locales whole, imported by the files that name its keys", async () => {
+test("under Bun's dev server, a split catalog serves whole locales and leaves the source alone", async () => {
   const config = fixture({ ...shop, 'src/page.ts': "document.title = t('cart.title');\n" });
   const loads: [{ filter: RegExp; namespace?: string }, OnLoadCallback][] = [];
   const builder = {
@@ -302,22 +302,12 @@ test("under Bun's dev server, a split catalog serves each area its generated loc
     onResolve: () => {},
   };
   await prosebook({ root: config.root, config: { require: [] }, split: true, inspect: false }).setup(builder as unknown as PluginBuilder);
-  const load = async (path: string, namespace = 'file') => {
-    const [, onLoad] = loads.find(([o]) => (o.namespace ?? 'file') === namespace && o.filter.test(path))!;
-    return ((await onLoad({ path, namespace, loader: 'ts', defer: () => Promise.resolve() })) as { contents: string } | undefined)
-      ?.contents;
-  };
-  const out = join(config.root, 'src', 'copy').replaceAll('\\', '/');
-  const index = (await load(join(config.root, 'src', 'copy', 'index.ts')))!;
-  expect(index).toStartWith('globalThis.__PROSEBOOK_HOT__ ??= new Set();');
-  expect(index).toContain('"split":{"id":"src/copy","areas":["app","cart","promo"]}');
-  expect(await load('cart', 'prosebook-area')).toContain(
-    `await addArea("src/copy", "cart", { "en": m0 }, { "de": () => import("${out}/de.ts") });`,
-  );
-  expect(await load(join(config.root, 'src', 'page.ts'))).toBe(
-    'document.title = t(\'cart.title\');\n\nimport "virtual:prosebook/area/cart";\n',
-  );
-  expect(await load(join(config.root, 'src', 'copy', 'de.ts'))).toContain('update("de", next.default)');
+  const path = join(config.root, 'src', 'copy', 'index.ts');
+  const [, onLoad] = loads.find(([o]) => (o.namespace ?? 'file') === 'file' && o.filter.test(path))!;
+  const index = (await onLoad({ path, namespace: 'file', loader: 'ts', defer: () => Promise.resolve() })) as { contents: string };
+  expect(index.contents).toStartWith('globalThis.__PROSEBOOK_HOT__ ??= new Set();');
+  expect(index.contents).not.toContain('"split":');
+  expect(loads.some(([o]) => o.filter.test(join(config.root, 'src', 'page.ts')))).toBe(false);
 });
 
 /** The plugin's `onLoad` as Bun's dev server sets it up, which names no entry points, under `NODE_ENV`. */

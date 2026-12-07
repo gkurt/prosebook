@@ -15,7 +15,7 @@
  * installed the config is wrapped in deictic's `withDeictic` too, with the copy inspector, which an app's own
  * `withDeictic` around it merges into its own.
  *
- * With `split`, client components get the catalog split by area, as under Vite (`tools/bundle.ts`).
+ * With `split`, a production build's client components get the catalog split by key, as under Vite (`tools/bundle.ts`).
  * Turbopack has no virtual modules, so the areas are files, written under `node_modules/.prosebook`,
  * where they are a dependency's code to Turbopack and not the app's; and it has no transform hook, so
  * a loader rule over the app's own source in the browser appends the imports of the areas each file
@@ -73,8 +73,8 @@ export interface ProsebookNextOptions {
    */
   serverOnly?: string[];
   /**
-   * Split each locale by key in client components, as the Vite plugin's `split` does, so a route's
-   * client code brings only the messages it reads. Server components read whole locales.
+   * Split each locale by key in client components in a production build, as the Vite plugin's `split` does, so a
+   * route's client code brings only the messages it reads. Server components and dev read whole locales.
    */
   split?: boolean;
   /**
@@ -121,7 +121,7 @@ export function withProsebook<C extends object>(
     // A relative import, which Turbopack resolves as it would the app's own.
     const path = relative(config.out, readsPath).replaceAll('\\', '/');
     const prepend = HOT_SET + recordReads(path.startsWith('.') ? path : `./${path}`);
-    const ruled = withRules(resolved, hotRules(config, generated, prepend, options));
+    const ruled = withRules(resolved, hotRules(config, generated, prepend));
     const inspector = await copyInspector(options.inspect, { root: options.root, config: options.config });
     if (inspector === undefined) {
       if (options.inspect === undefined) console.info(NO_DEICTIC);
@@ -161,7 +161,6 @@ function watch(config: ResolvedConfig, options: ProsebookNextOptions): void {
     (next) => {
       try {
         const generated = generate(next, { partial: true });
-        if (options.split === true) writeAreas(next, generated);
         const broken = brokenIn(generated);
         if (broken !== undefined) return console.error(broken);
         console.info(`prosebook: regenerated ${relative(next.root, next.out).replaceAll('\\', '/')}`);
@@ -186,11 +185,10 @@ function rule(config: ResolvedConfig, name: string, options: LoaderOptions, side
 
 /**
  * In the browser: the index starts with `prepend`, the hot hooks and the record of reads, there before any
- * copy exists, and each locale updates the copies.
+ * copy exists, and each locale updates the copies. Dev reads whole locales, `split` or not.
  */
-function hotRules(config: ResolvedConfig, generated: Generated, prepend: string, options: ProsebookNextOptions): Rules {
+function hotRules(config: ResolvedConfig, generated: Generated, prepend: string): Rules {
   const locales = [...generated.entries.keys()].map((locale) => rule(config, locale, { locale }, 'browser'));
-  if (options.split === true) return Object.fromEntries([...locales, ...splitRules(config, generated, options, prepend)]);
   return Object.fromEntries([rule(config, 'index', { prepend }, 'browser'), ...locales]);
 }
 

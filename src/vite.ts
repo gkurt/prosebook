@@ -11,7 +11,7 @@
  * imports a module for each part of the area holding them, which the bundler places beside it, and
  * which registers the part (`addArea`) and waits until every copy holds it in its locale. A part is
  * the keys of an area the same chunks read, so a shell reading one key of an area carries that key
- * alone, and in dev an area is one part. Parts are found by the same references pruning reads, so a
+ * alone. In dev the catalog isn't split. Parts are found by the same references pruning reads, so a
  * read pruning can't see is one splitting can't place either. A lazy locale's part is a file per
  * group of areas the bundler will put in one chunk. Both are read from the source when the build
  * starts (`tools/chunks.ts`), as a part loads before every module naming its keys has.
@@ -99,8 +99,9 @@ export interface ProsebookPluginOptions {
   /**
    * Split each locale by key, so a lazy route loads only the messages it reads: a module that names
    * keys imports the part of each key's area holding the keys its chunk reads, which the bundler
-   * places beside it, and a lazy locale loads each area as it is needed. In the browser only: a server render loads whole locales, and its
-   * catalog lists each area's files, which a copy's `preload` hands on as the render reads them.
+   * places beside it, and a lazy locale loads each area as it is needed. In a build for the browser only: dev serves
+   * whole locales, and a server render loads whole locales, its catalog listing each area's files, which a copy's
+   * `preload` hands on as the render reads them.
    */
   split?: boolean;
   /**
@@ -165,8 +166,9 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
     return path === `${out}/index.ts` || path === `${out}/index.js`;
   };
 
-  // Split in the browser only: a server render's copies, one per request, load whole locales.
-  const splitting = (ssr: boolean | undefined) => options.split === true && ssr !== true && generated !== undefined;
+  // Split in a build for the browser only: dev serves whole locales, as splitting there costs the dev server memory for
+  // no check of what a build ships, and a server render's copies, one per request, load whole locales.
+  const splitting = (ssr: boolean | undefined) => options.split === true && building && ssr !== true && generated !== undefined;
   const placeholder = (locale: string, areas?: string[], keys?: ReadonlySet<string>) =>
     `__PROSEBOOK_LOCALE_${placeholders.push({ locale, areas, keys }) - 1}__`;
 
@@ -283,10 +285,10 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
     load(id, loadOptions) {
       if (id === DEV_ID) return client + HOT_SET + recordReads(readsPath);
       if (id.startsWith(AREA_ID) && generated !== undefined) {
-        // A part, or in a build `cart/de`, a lazy locale's part of the group the area `cart` leads.
+        // A part, or `cart/de`, a lazy locale's part of the group the area `cart` leads.
         const [part = '', locale] = id.slice(AREA_ID.length).split('/');
         if (locale !== undefined) return `export default ${placeholder(locale, membersOf(plan.groups, part))};\n`;
-        const inline = building ? (l: string, own: Entry[]) => placeholder(l, undefined, new Set(own.map(([key]) => key))) : undefined;
+        const inline = (l: string, own: Entry[]) => placeholder(l, undefined, new Set(own.map(([key]) => key)));
         return areaModule(config, generated, part, inline, undefined, plan.groups, plan.parts);
       }
       if (splitting(loadOptions?.ssr) && isIndex(id)) return splitIndex(config, generated!, options.keep);

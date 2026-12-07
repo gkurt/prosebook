@@ -129,14 +129,12 @@ test("a split build writes a lazy locale's part of each group of areas that shar
   expect(readFileSync(join(areas, 'nav.js'), 'utf8')).toContain('{ "de": () => import("./app.de.js") }');
 });
 
-test('in dev, a split catalog writes each area to hold its generated locales whole', async () => {
+test('in dev, a split catalog serves whole locales and writes no area files', async () => {
   const { config, next } = await load('phase-development-server', shop, { split: true, inspect: false });
   const index = run(next.turbopack!.rules!['index.ts']!);
   expect(index).toStartWith('globalThis.__PROSEBOOK_HOT__ ??= new Set();\n');
-  expect(index).toContain('"split":');
-  const cart = readFileSync(join(config.root, 'node_modules', '.prosebook', 'areas', 'cart.js'), 'utf8');
-  expect(cart).toContain('import m0 from "../../../src/copy/en.ts";');
-  expect(cart).toContain('{ "de": () => import("../../../src/copy/de.ts") }');
+  expect(index).not.toContain('"split":');
+  expect(existsSync(join(config.root, 'node_modules', '.prosebook', 'areas', 'cart.js'))).toBe(false);
 });
 
 test('a strict build fails on a read whose key it cannot see', async () => {

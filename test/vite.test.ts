@@ -391,7 +391,7 @@ test('the server build after a split client lists its area files, which a copy h
   expect(await render('en', ['cart.title', 'app.title'])).toEqual([]);
 });
 
-test('in dev, a split catalog serves each area its generated locales whole, imported by the modules that name its keys', async () => {
+test('in dev, a split catalog serves whole locales and appends no area imports', async () => {
   const config = fixture({
     'copy/catalog/app.yaml': 'app.title: Shop\n',
     'copy/catalog/cart.yaml': 'cart.title: Cart\n',
@@ -401,24 +401,14 @@ test('in dev, a split catalog serves each area its generated locales whole, impo
   type Hook = (...args: unknown[]) => unknown;
   await (plugin.configResolved as Hook)({ command: 'serve', base: '/', root: config.root, plugins: [] });
   (plugin.buildStart as Hook).call({});
-  const transform = (code: string, id: string, ssr = false) =>
-    ((plugin.transform as { handler: Hook }).handler(code, join(config.root, id).replaceAll('\\', '/'), { ssr }) as { code: string } | null)
-      ?.code;
-  const load = (id: string, ssr = false) => (plugin.load as Hook)(id, { ssr }) as string | null;
+  const handler = (plugin.transform as { handler: Hook }).handler;
+  const transform = (code: string, id: string) =>
+    (handler(code, join(config.root, id).replaceAll('\\', '/'), { ssr: false }) as { code: string } | null)?.code;
+  const load = (id: string) => (plugin.load as Hook)(id, { ssr: false }) as string | null;
 
-  const out = join(config.root, 'src', 'copy').replaceAll('\\', '/');
-  expect(load(join(out, 'index.ts'))).toContain('"split":{"id":"src/copy","areas":["app","cart"]}');
-  expect(load(join(out, 'index.ts'), true)).toBeNull();
-  const area = load('\0prosebook/area/cart')!;
-  expect(area).toContain(`import m0 from "${out}/en.ts";`);
-  expect(area).toContain(`await addArea("src/copy", "cart", { "en": m0 }, { "de": () => import("${out}/de.ts") });`);
-
-  const code = "const a = t('cart.title');\nconst b = t(`app.${id}`);";
-  expect(transform(code, 'src/page.ts')).toBe(`${code}\nimport "virtual:prosebook/area/app";import "virtual:prosebook/area/cart";\n`);
-  expect(transform(code, 'src/page.ts', true)).toBeUndefined();
-  expect(transform("<script setup>\nt('cart.title')\n</script>\n<p />", 'src/Page.vue')).toBe(
-    `<script setup>\nt('cart.title')\n;import "virtual:prosebook/area/cart";</script>\n<p />`,
-  );
+  // The generated index loads from disk, with the hot hooks the transform adds, not as a split index.
+  expect(load(join(config.root, 'src', 'copy', 'index.ts').replaceAll('\\', '/'))).toBeNull();
+  expect(transform("const a = t('cart.title');", 'src/page.ts')).toBeUndefined();
 });
 
 const ALIASES = [

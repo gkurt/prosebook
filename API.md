@@ -2003,7 +2003,7 @@ Each locale is split by key, so `lazy(() => import('./Cart.tsx'))` brings the me
   `cart` area carries that key, not the area.
 - The source and the `bundled` locales ship with their keys; other locales load area by area, a file per chunk.
 - A lazy route renders in the reader's language from its first frame, with no change to the code reading it.
-- In the browser only, as a server render loads whole locales. A locale loading lazily needs top-level `await`.
+- Only a build for the browser splits. Dev and a server render load whole locales. A locale loading lazily needs top-level `await`.
 - The build reads where each module loads from the imports under `scan.dirs`: relative ones, and those through `imports` in
   `package.json` or `paths` in `tsconfig.json`. An alias only the bundler knows splits a chunk's keys into more pieces, never
   loses a message.

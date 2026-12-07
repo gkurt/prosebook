@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
@@ -149,12 +149,12 @@ describe.each(BUNDLERS)('%s', (_name, bundler) => {
     expect([...out.values()].join('\n')).not.toContain('Unused cart message');
   });
 
-  test('a split development build loads each area from its file, holding the generated modules', async () => {
+  test('a development build reads whole locales, split or not', async () => {
     const { config, js, error } = await build(bundler, 'development', splitFiles, { split: true });
     expect(error).toBeUndefined();
-    expect(js).toContain('addArea');
+    expect(js).not.toContain('addArea');
     expect(js).toContain('update("de", messages)');
-    expect(readFileSync(join(config.root, 'node_modules/.prosebook/areas/cart.js'), 'utf8')).toContain('addArea');
+    expect(existsSync(join(config.root, 'node_modules/.prosebook/areas/cart.js'))).toBe(false);
   });
 
   test('a build for Node reads whole locales, split or not', async () => {

@@ -9,10 +9,10 @@
  * under Next. In other modes each locale module accepts its own hot update and hands its messages to
  * the copies holding it, which re-render in the locale and state they were in.
  *
- * With `split`, a build for the browser gets the catalog split by area, as under Next: webpack has no
+ * With `split`, a production build for the browser gets the catalog split by key, as under Next: webpack has no
  * virtual modules, so the areas are files under `node_modules/.prosebook` (`writeAreas`), and a rule
  * over the app's source under `scan.dirs` appends the imports of the areas each file names. A build
- * for Node reads whole locales.
+ * for Node and development mode read whole locales.
  *
  * Where deictic is installed, a build in development mode for the browser applies deictic's own webpack plugin
  * with the copy inspector, which merges into an app's own deictic, and the index starts the record of
@@ -75,8 +75,8 @@ export interface ProsebookWebpackOptions {
    */
   serverOnly?: string[];
   /**
-   * Split each locale by key in a build for the browser, as the Vite plugin's `split` does, so a
-   * chunk brings only the messages it reads. A build for Node reads whole locales.
+   * Split each locale by key in a production build for the browser, as the Vite plugin's `split` does, so a
+   * chunk brings only the messages it reads. A build for Node and development mode read whole locales.
    */
   split?: boolean;
   /**
@@ -153,7 +153,8 @@ export class ProsebookPlugin {
     // webpack builds for production where no mode is set.
     const production = () => (compiler.options.mode ?? 'production') === 'production';
     const server = [compiler.options.target].flat().some((t) => typeof t === 'string' && /node|electron-main/.test(t));
-    const split = options.split === true && !server;
+    // Split in a production build for the browser only: development serves whole locales.
+    const split = options.split === true && !server && production();
     // Set once the config is read: the app's own files, which may name an area.
     let isSource: (path: string) => boolean = () => false;
     if (split) {
@@ -177,7 +178,7 @@ export class ProsebookPlugin {
       if (split) isSource = sourceTest(config);
       if (production()) return fill(modules, buildModules(config, buildGenerated(config), options, split, server));
       const prepend = HOT_SET + (reads ? recordReads(relativeImport(config.out, readsPath)) : '');
-      const dev = (next: ResolvedConfig, generated: Generated) => devModules(next, generated, prepend, split, options.keep);
+      const dev = (next: ResolvedConfig, generated: Generated) => devModules(next, generated, prepend);
       const generated = generate(config, { partial: true });
       const broken = brokenIn(generated);
       if (broken !== undefined) console.error(broken);
@@ -235,16 +236,10 @@ function fill(modules: Map<string, LoaderOptions>, next: Map<string, LoaderOptio
 const generatedPath = (config: ResolvedConfig, name: string) =>
   modulePath(join(config.out, `${name}.${config.language === 'ts' ? 'ts' : 'js'}`));
 
-/**
- * The index first creates the set every copy adds itself to, after `prepend`, and each locale updates the
- * copies holding it. Split, the index has no messages, and each area's file imports the generated locale
- * modules whole, so their own updates reach the copies.
- */
-function devModules(config: ResolvedConfig, generated: Generated, prepend: string, split: boolean, keep?: string[]) {
-  const index: LoaderOptions = split ? { code: prepend + splitOf(config, generated, keep) + HOT_INDEX } : { prepend, append: HOT_INDEX };
-  const modules = new Map<string, LoaderOptions>([[generatedPath(config, 'index'), index]]);
+/** The index first creates the set every copy adds itself to, after `prepend`, and each locale updates the copies holding it. */
+function devModules(config: ResolvedConfig, generated: Generated, prepend: string) {
+  const modules = new Map<string, LoaderOptions>([[generatedPath(config, 'index'), { prepend, append: HOT_INDEX }]]);
   for (const locale of generated.entries.keys()) modules.set(generatedPath(config, locale), { locale, append: HOT_LOCALE });
-  if (split) splitModules(config, generated, modules, { keep });
   return modules;
 }
 

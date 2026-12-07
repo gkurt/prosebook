@@ -14,7 +14,7 @@
  * plugin sets up deictic's Bun plugin with the copy inspector, which merges into an app's own deictic; its
  * endpoints are `inspector()`'s routes, spread into `Bun.serve`'s, or the app's deictic's.
  *
- * With `split`, the page's catalog is split by area as the Vite plugin's is (`tools/bundle.ts`): each
+ * With `split`, the page's catalog is split by key out of dev, as the Vite plugin's is (`tools/bundle.ts`): each
  * source file under `scan.dirs` naming an area's keys imports the area, a module of the plugin's own
  * namespace. Bun has no transform hook, so those files are read here and handed back. A build knows
  * the keys it keeps before it loads anything, so each area loads already pruned, and which areas
@@ -87,7 +87,7 @@ export interface ProsebookBunOptions {
   serverOnly?: string[];
   /**
    * Split each locale by key in the page, as the Vite plugin's `split` does, so a lazy route loads
-   * only the messages it reads. `Bun.build` needs `splitting: true`. A server's own code loads whole
+   * only the messages it reads. `Bun.build` needs `splitting: true`. The dev server and a server's own code load whole
    * locales, and its catalog lists each area's files, which a copy's `preload` hands on as the render
    * reads them.
    */
@@ -121,7 +121,8 @@ export function prosebook(options: ProsebookBunOptions = {}): BunPlugin {
       // The generated modules, by path as Bun gives it.
       const filter = new RegExp(`^${folderPattern(config.out)}[\\\\/][^\\\\/]+\\.[jt]s$`);
       const nameOf = (path: string) => basename(path).replace(/\.[jt]s$/, '');
-      const split = options.split === true;
+      // Split out of dev only: the dev server serves whole locales.
+      const split = options.split === true && !dev;
       if (building && split && build.config.splitting !== true)
         throw new Error('prosebook: `split` needs `splitting: true` in Bun.build, or every area ships in the entry chunk');
       // Bun names the side it loads a module for (undocumented, and not in Bun's types): both, in a
@@ -165,10 +166,8 @@ export function prosebook(options: ProsebookBunOptions = {}): BunPlugin {
 
       build.onLoad({ filter }, (args) => {
         const name = nameOf(args.path);
-        if (name === 'index' && split && client(args)) {
-          const index = splitIndex(config, generated, options.keep);
-          return { contents: building ? index : HOT_SET + reads + index + HOT_INDEX, loader: 'js' };
-        }
+        if (name === 'index' && split && client(args)) return { contents: splitIndex(config, generated, options.keep), loader: 'js' };
+
         if (name === 'index' && !dev) return { contents: serverIndex(buildIndex(config, generated)), loader: 'js' };
         const entries = generated.entries.get(name);
         const loader = args.path.endsWith('.ts') ? 'ts' : 'js';
