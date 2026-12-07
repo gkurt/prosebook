@@ -166,8 +166,8 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
     return path === `${out}/index.ts` || path === `${out}/index.js`;
   };
 
-  // Split in a build for the browser only: dev serves whole locales, as splitting there costs the dev server memory for
-  // no check of what a build ships, and a server render's copies, one per request, load whole locales.
+  // Split in a build for the browser only: dev serves whole locales, as dev can't place keys by chunk and so checks
+  // nothing a build ships, and a server render's copies, one per request, load whole locales.
   const splitting = (ssr: boolean | undefined) => options.split === true && building && ssr !== true && generated !== undefined;
   const placeholder = (locale: string, areas?: string[], keys?: ReadonlySet<string>) =>
     `__PROSEBOOK_LOCALE_${placeholders.push({ locale, areas, keys }) - 1}__`;
