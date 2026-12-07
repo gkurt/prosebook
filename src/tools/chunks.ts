@@ -29,6 +29,8 @@ import {
   type Groups,
   inAreas,
   keysNamed,
+  lazyAreas,
+  matches,
   membersOf,
   type Parts,
   PARTS_FILE,
@@ -160,10 +162,12 @@ export interface SplitPlan {
  * that holds the keys loading with the same chunks, so the shell carries only the keys its own code
  * names; keys no file names are a part of their own.
  */
-export function splitPlan(config: ResolvedConfig, generated: Generated, keep?: string[]): SplitPlan {
+export function splitPlan(config: ResolvedConfig, generated: Generated, keep?: string[], serverOnly: readonly string[] = []): SplitPlan {
   const eager = eagerAreas(generated, keep);
-  const lazy = new Set([...areasOf(generated)].filter((a) => !eager.has(a)));
-  const lazyKeys = [...new Set(generated.catalog.messages.map((m) => m.key))].filter((key) => lazy.has(areaOf(key)));
+  const lazy = lazyAreas(generated, keep, serverOnly);
+  const lazyKeys = [...new Set(generated.catalog.messages.map((m) => m.key))].filter(
+    (key) => lazy.has(areaOf(key)) && !matches(serverOnly, key),
+  );
   const files = sourceFiles(config.scan.dirs, config.scan.extensions, [config.out])
     .filter((f) => !NOT_IN_APP.test(f))
     .map((f) => resolve(f));
@@ -270,11 +274,18 @@ export const areasDir = (config: ResolvedConfig) => join(config.root, 'node_modu
  * Beside them a `package.json` says they have side effects: a module imports an area for its `addArea` alone,
  * which a bundler drops where the nearest `package.json` above, the app's own, says `"sideEffects": false`.
  */
-export function writeAreas(config: ResolvedConfig, generated: Generated, kept?: (key: string) => boolean, keep?: string[]): void {
+export function writeAreas(
+  config: ResolvedConfig,
+  generated: Generated,
+  kept?: (key: string) => boolean,
+  keep?: string[],
+  serverOnly?: readonly string[],
+): void {
   const dir = areasDir(config);
   const where = fileSpecifiers(dir, dir);
   const inline = kept === undefined ? undefined : (_locale: string, entries: Entry[]) => localeExpression(compileLocale(entries, kept));
-  const { groups, parts }: SplitPlan = kept === undefined ? { groups: new Map(), parts: new Map() } : splitPlan(config, generated, keep);
+  const { groups, parts }: SplitPlan =
+    kept === undefined ? { groups: new Map(), parts: new Map() } : splitPlan(config, generated, keep, serverOnly);
   const files = new Map<string, string>([
     [join(dir, 'package.json'), '{ "sideEffects": true }\n'],
     // The loader reads each key's part from here; in dev there is none, and each area is one part.

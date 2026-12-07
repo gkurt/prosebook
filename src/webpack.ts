@@ -31,6 +31,7 @@ import { NO_DEICTIC, pluginOptions, recordReads, type Inspect } from './deictic/
 import { modulePath, pluginModules, SOURCES, type LoaderOptions } from './loader.ts';
 import {
   beside,
+  browserKept,
   brokenIn,
   buildIndex,
   fileSpecifiers,
@@ -68,6 +69,11 @@ export interface ProsebookWebpackOptions {
    * `split`, their areas load with the catalog.
    */
   keep?: string[];
+  /**
+   * Keys only a server reads, exactly or as `prefix.*`, as the Vite plugin's `serverOnly`: a build for
+   * the browser ships none of them, whatever code names them. A build for Node keeps those its code names.
+   */
+  serverOnly?: string[];
   /**
    * Split each locale by key in a build for the browser, as the Vite plugin's `split` does, so a
    * chunk brings only the messages it reads. A build for Node reads whole locales.
@@ -169,7 +175,7 @@ export class ProsebookPlugin {
         );
       }
       if (split) isSource = sourceTest(config);
-      if (production()) return fill(modules, buildModules(config, buildGenerated(config), options, split));
+      if (production()) return fill(modules, buildModules(config, buildGenerated(config), options, split, server));
       const prepend = HOT_SET + (reads ? recordReads(relativeImport(config.out, readsPath)) : '');
       const dev = (next: ResolvedConfig, generated: Generated) => devModules(next, generated, prepend, split, options.keep);
       const generated = generate(config, { partial: true });
@@ -238,7 +244,7 @@ function devModules(config: ResolvedConfig, generated: Generated, prepend: strin
   const index: LoaderOptions = split ? { code: prepend + splitOf(config, generated, keep) + HOT_INDEX } : { prepend, append: HOT_INDEX };
   const modules = new Map<string, LoaderOptions>([[generatedPath(config, 'index'), index]]);
   for (const locale of generated.entries.keys()) modules.set(generatedPath(config, locale), { locale, append: HOT_LOCALE });
-  if (split) splitModules(config, generated, modules, keep);
+  if (split) splitModules(config, generated, modules, { keep });
   return modules;
 }
 
@@ -246,21 +252,24 @@ function devModules(config: ResolvedConfig, generated: Generated, prepend: strin
  * Each locale pruned to the keys the source names, and the index without the pseudo-locale, which `generated`
  * no longer holds. Split, the index has no messages, and each area's file and lazy locale's part is pruned too.
  */
-function buildModules(config: ResolvedConfig, generated: Generated, options: ProsebookWebpackOptions, split: boolean) {
+function buildModules(config: ResolvedConfig, generated: Generated, options: ProsebookWebpackOptions, split: boolean, server: boolean) {
   const prune = options.prune ?? 'strict';
-  let kept: (key: string) => boolean = () => true;
+  let named: (key: string) => boolean = () => true;
   if (prune !== false) {
     const { refs, unseen } = scanSources(config, prune === 'strict');
     if (unseen.length > 0) throw new Error(unseenMessage(unseen, config.root));
-    kept = keeper(refs, options.keep, config.formats);
+    named = keeper(refs, options.keep, config.formats);
   }
+  const kept = server ? named : browserKept(named, options.serverOnly);
+  // Unpruned, a locale ships whole, but to the browser less the keys only a server reads.
+  const whole = prune === false && (server || (options.serverOnly ?? []).length === 0);
   const index = split ? splitOf(config, generated, options.keep) : buildIndex(config, generated);
   const modules = new Map<string, LoaderOptions>([[generatedPath(config, 'index'), { code: index }]]);
   for (const [locale, entries] of generated.entries) {
-    const code = prune === false ? (generatedModule(config, generated, locale) ?? '') : prunedModule(entries, kept);
+    const code = whole ? (generatedModule(config, generated, locale) ?? '') : prunedModule(entries, kept);
     modules.set(generatedPath(config, locale), { code });
   }
-  if (split) splitModules(config, generated, modules, options.keep, kept);
+  if (split) splitModules(config, generated, modules, options, kept);
   return modules;
 }
 
@@ -273,11 +282,11 @@ function splitModules(
   config: ResolvedConfig,
   generated: Generated,
   modules: Map<string, LoaderOptions>,
-  keep?: string[],
+  options: ProsebookWebpackOptions,
   kept?: (key: string) => boolean,
 ): void {
-  writeAreas(config, generated, kept, keep);
-  modules.set(SOURCES, { areas: [...lazyAreas(generated, keep)], dir: areasDir(config) });
+  writeAreas(config, generated, kept, options.keep, options.serverOnly);
+  modules.set(SOURCES, { areas: [...lazyAreas(generated, options.keep, options.serverOnly)], dir: areasDir(config) });
 }
 
 /** Regenerates on each edit, with the config as it then reads, and names a locale the edit added. */

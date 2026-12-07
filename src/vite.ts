@@ -43,6 +43,7 @@ import {
   areaFilesPath,
   areaModule,
   beside,
+  browserKept,
   brokenIn,
   DEV,
   buildIndex,
@@ -89,6 +90,12 @@ export interface ProsebookPluginOptions {
    * `split`, their areas load with the catalog.
    */
   keep?: string[];
+  /**
+   * Keys only a server reads, exactly or as `prefix.*`, as an API's error messages: a build for the
+   * browser ships none of them, whatever code names them, and a read of one there shows its key. A
+   * server's build keeps those its code names.
+   */
+  serverOnly?: string[];
   /**
    * Split each locale by key, so a lazy route loads only the messages it reads: a module that names
    * keys imports the part of each key's area holding the keys its chunk reads, which the bundler
@@ -196,11 +203,12 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
       const broken = building ? undefined : brokenIn(generated);
       if (broken !== undefined) this.warn(broken);
       refs = { exact: new Set(), prefixes: new Set() };
-      kept = prune === false ? () => true : keeper(refs, options.keep, config.formats);
+      const named = prune === false ? () => true : keeper(refs, options.keep, config.formats);
+      kept = this.environment?.config.consumer === 'server' ? named : browserKept(named, options.serverOnly);
       reads.clear();
       plan =
         building && options.split === true && generated !== undefined
-          ? splitPlan(config, generated, options.keep)
+          ? splitPlan(config, generated, options.keep, options.serverOnly)
           : { groups: new Map(), parts: new Map() };
       placeholders.length = 0;
       shipped.total = shipped.kept = 0;
@@ -293,7 +301,9 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
       if (!building || generated === undefined) return null;
       const locale = localeOf(id);
       if (locale === undefined) return null;
-      if (prune === false) return generatedModule(config, generated, locale);
+      // Unpruned, a locale ships whole, but for the browser less the keys only a server reads.
+      if (prune === false && (loadOptions?.ssr === true || (options.serverOnly ?? []).length === 0))
+        return generatedModule(config, generated, locale);
       return `export default ${placeholder(locale)};\n`;
     },
 
@@ -328,7 +338,7 @@ function catalogPlugin(options: ProsebookPluginOptions, inspector: Promise<unkno
         const astro = path.endsWith('.astro');
         const script = astro ? part && /[?&]type=script\b/.test(id) : SCRIPT.test(path) && !part;
         if (!splitting(ssr) || !script || own) return null;
-        const parts = partsNamed(code, lazyAreas(generated!, options.keep), plan.parts);
+        const parts = partsNamed(code, lazyAreas(generated!, options.keep, options.serverOnly), plan.parts);
         return parts.length === 0 ? null : { code: importingAreas(code, path, parts), map: null };
       },
     },

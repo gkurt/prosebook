@@ -22,13 +22,20 @@ import { isReferenced, keyRefs, READERS, SFC, sourceFiles, unseenReads, type Key
 /** How a build prunes: `strict` also fails on a read whose key it can't see. */
 export type Prune = 'strict' | 'loose' | false;
 
+/** Whether `patterns`, each a key or `prefix.*`, name `key`. */
+export const matches = (patterns: readonly string[], key: string) =>
+  patterns.some((k) => (k.endsWith('.*') ? key.startsWith(k.slice(0, -1)) : k === key));
+
 /** Whether a build keeps a key: some module names it, or `keep` lists it, exactly or as `prefix.*`. */
 export function keeper(refs: KeyRefs, keep: string[] = [], formats?: Formats): (key: string) => boolean {
   // `copy.list` reads the entry a list format names for its rest, by the format's name.
   const more = new Set(moreKeys(formats));
-  return (key) =>
-    more.has(key) || isReferenced(key, refs) || keep.some((k) => (k.endsWith('.*') ? key.startsWith(k.slice(0, -1)) : k === key));
+  return (key) => more.has(key) || isReferenced(key, refs) || matches(keep, key);
 }
+
+/** What a build for the browser keeps of what `kept` does: none of the keys `serverOnly` names, whatever code names them. */
+export const browserKept = (kept: (key: string) => boolean, serverOnly: readonly string[] = []) =>
+  serverOnly.length === 0 ? kept : (key: string) => kept(key) && !matches(serverOnly, key);
 
 /** The unseen reads that are a copy's: a name only counts once some module binds a reader to it. */
 export function unseenOf(reads: Iterable<Reads>): UnseenRead[] {
@@ -247,10 +254,14 @@ export const eagerAreas = (generated: Generated, keep: string[] = []) => {
   return new Set(keep.map(areaOf).filter((a) => known.has(a)));
 };
 
-/** The areas that load with the code naming their keys: all but those `keep` loads with the index. */
-export const lazyAreas = (generated: Generated, keep?: string[]) => {
+/**
+ * The areas that load with the code naming their keys: all but those `keep` loads with the index, and
+ * those whose every key `serverOnly` names, which the browser never loads.
+ */
+export const lazyAreas = (generated: Generated, keep?: string[], serverOnly: readonly string[] = []) => {
   const eager = eagerAreas(generated, keep);
-  return new Set([...areasOf(generated)].filter((a) => !eager.has(a)));
+  const shipped = new Set(generated.catalog.messages.filter((m) => !matches(serverOnly, m.key)).map((m) => m.area));
+  return new Set([...areasOf(generated)].filter((a) => !eager.has(a) && shipped.has(a)));
 };
 
 /** Which of `areas` the keys `code` names are in. */
@@ -307,10 +318,11 @@ export function partsNamed(code: string, areas: ReadonlySet<string>, parts: Part
   const found = new Set<string>();
   const byArea = keysByArea(parts);
   for (const area of areasNamed(code, areas)) {
-    const keys = (byArea.get(area) ?? []).filter((key) => isReferenced(key, named));
-    // A key no catalog entry has, or an area `parts` doesn't split, reads the area's one part.
-    if (keys.length === 0) found.add(area);
-    for (const key of keys) found.add(partOf(parts, key));
+    const own = byArea.get(area);
+    // An area `parts` doesn't split is one part; a key of a split area that `parts` doesn't place, as one no entry has or
+    // a server's alone, is in none.
+    if (own === undefined) found.add(area);
+    for (const key of own ?? []) if (isReferenced(key, named)) found.add(partOf(parts, key));
   }
   return [...found].toSorted();
 }

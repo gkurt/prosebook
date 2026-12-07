@@ -392,6 +392,9 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   resolved, and fails on one missing with the fix. It leaves the pseudo-locale out (`withoutPseudo`) and loads `buildIndex` in place of the
   generated index, which lists every locale `generated` holds; the split index and areas read the same.
   Metro alone still generates as its config loads, since it reads the same config to serve and to bundle.
+  `browserKept` is what a build for the browser keeps, less the keys the `serverOnly` option names, which each
+  integration applies to its browser side alone (Vite's environment, Bun's `side`, webpack's target, Next's rules per side);
+  `lazyAreas` leaves out an area whose every key is a server's, so no module in the browser imports it.
   And splitting, which every integration shares: `splitIndex`, `areaModule` (a part's module, its build
   `inline` given by each bundler: Vite's placeholders, Bun's and Next's pruned code), `partsNamed`,
   `importingAreas`, each writing imports through `Specifiers`: `VIRTUAL` for Vite's and Bun's virtual

@@ -122,6 +122,18 @@ describe.each(BUNDLERS)('%s', (_name, bundler) => {
     expect(js).toContain('en-XA');
   });
 
+  test.each([false, true])('a build for the browser, split %p, ships no key only a server reads, whatever names it', async (split) => {
+    const contract = {
+      'copy/catalog/api.yaml': 'api.gone: Gone for good\n',
+      'src/contract.js': "export const GONE = 'api.gone';\n",
+      'src/main.js': `import { GONE } from './contract.js';\n${files['src/main.js']}\nconsole.log(GONE);`,
+    };
+    const { js, error } = await build(bundler, 'production', contract, { split, serverOnly: ['api.*'] });
+    expect(error).toBeUndefined();
+    expect(js).toContain('Used message');
+    expect(js).not.toContain('Gone for good');
+  });
+
   test('a split build brings each key with the chunk that reads it, pruned', async () => {
     const { config, error } = await build(bundler, 'production', splitFiles, { split: true });
     expect(error).toBeUndefined();

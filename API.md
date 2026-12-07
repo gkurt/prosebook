@@ -194,14 +194,15 @@ import { rich, t } from '../copy.ts'; // export const { t, rich } = createCopy(c
 Each of `prosebook()` (Vite), `withProsebook(config, options)`, `new ProsebookPlugin()` (webpack), `prosebook()` (Bun) and
 `prosebook()` (Astro) takes, and `withProsebook()` (Metro) the first four:
 
-| Option    | Default    |                                                                                                              |
-| --------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| `config`  |            | The config, inline. Without it, `prosebook.config.*` at `root` is read.                                      |
-| `root`    | the app's  | The folder the config is found in and its paths resolve from.                                                |
-| `prune`   | `'strict'` | Ship only the messages the code reads. `'loose'` skips the [unseen read](#pruning) check, `false` ships all. |
-| `keep`    | `[]`       | Keys a build always keeps, exactly or as `prefix.*`.                                                         |
-| `split`   | `false`    | [Split](#splitting) each locale by key.                                                                      |
-| `inspect` | `true`     | The [inspector](#inspector), in dev, with deictic, and its [shortcut](#inspector).                           |
+| Option       | Default    |                                                                                                              |
+| ------------ | ---------- | ------------------------------------------------------------------------------------------------------------ |
+| `config`     |            | The config, inline. Without it, `prosebook.config.*` at `root` is read.                                      |
+| `root`       | the app's  | The folder the config is found in and its paths resolve from.                                                |
+| `prune`      | `'strict'` | Ship only the messages the code reads. `'loose'` skips the [unseen read](#pruning) check, `false` ships all. |
+| `keep`       | `[]`       | Keys a build always keeps, exactly or as `prefix.*`.                                                         |
+| `serverOnly` | `[]`       | Keys only a server reads, exactly or as `prefix.*`: the browser gets [none of them](#pruning). Not Metro.    |
+| `split`      | `false`    | [Split](#splitting) each locale by key.                                                                      |
+| `inspect`    | `true`     | The [inspector](#inspector), in dev, with deictic, and its [shortcut](#inspector).                           |
 
 In dev, an edit to `prosebook.config.*` restarts Vite's and Astro's server. Next, webpack, Metro, Bun and `generate --watch`
 regenerate with
@@ -1977,6 +1978,16 @@ t(id); // prosebook-ignore: every key it reads is written elsewhere
 A `has` check of the same key guards a read in an `if`, a `?:`, after `&&`, or after an `if (!copy.has(k)) return`. Reads are known by name: `t` and `rich`, alone, as methods or destructured, and `<Text>` from any binding, in `.vue`, `.svelte`
 and `.astro` markup too. `prune: 'loose'` skips the check, `prune: false` ships everything. Under Next and Bun the source under `scan.dirs` is
 read for keys.
+
+A key only a server reads, as an API's error message, still ships wherever code in the browser names it, as a contract shared
+with the page does. `serverOnly` keeps those keys out of the browser, whatever names them; a server build keeps the ones its
+code names:
+
+```ts
+prosebook({ serverOnly: ['api-errors.*'] });
+```
+
+A read of one in the browser shows its key.
 
 ### Splitting
 

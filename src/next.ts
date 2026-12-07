@@ -29,6 +29,7 @@ import { added, copyInspector, NO_DEICTIC, recordReads, type Inspect } from './d
 import type { LoaderOptions } from './loader.ts';
 import {
   beside,
+  browserKept,
   brokenIn,
   buildIndex,
   fileSpecifiers,
@@ -46,6 +47,7 @@ import {
 } from './tools/bundle.ts';
 import { CatalogError } from './tools/catalog.ts';
 import { areasDir, writeAreas } from './tools/chunks.ts';
+import type { Entry } from './tools/compile.ts';
 import { loadConfig, type ProsebookConfig, type ResolvedConfig } from './tools/config.ts';
 import { generate, type Generated } from './tools/generate.ts';
 
@@ -65,6 +67,11 @@ export interface ProsebookNextOptions {
    * `split`, their areas load with the catalog.
    */
   keep?: string[];
+  /**
+   * Keys only a server reads, exactly or as `prefix.*`, as the Vite plugin's `serverOnly`: client
+   * components ship none of them, whatever code names them. Server components keep those their code names.
+   */
+  serverOnly?: string[];
   /**
    * Split each locale by key in client components, as the Vite plugin's `split` does, so a route's
    * client code brings only the messages it reads. Server components read whole locales.
@@ -198,12 +205,22 @@ function buildRules(config: ResolvedConfig, generated: Generated, prune: Prune, 
     if (unseen.length > 0) throw new Error(unseenMessage(unseen, config.root));
     kept = keeper(refs, options.keep, config.formats);
   }
-  const locales = [...generated.entries].map(([locale, entries]) =>
-    rule(config, locale, { code: prune === false ? (generatedModule(config, generated, locale) ?? '') : prunedModule(entries, kept) }),
+  const serverOnly = options.serverOnly ?? [];
+  const code = (locale: string, entries: Entry[], keeps: (key: string) => boolean) =>
+    prune === false && keeps === kept ? (generatedModule(config, generated, locale) ?? '') : prunedModule(entries, keeps);
+  // With keys only a server reads, each locale is a rule per side, the browser's without them.
+  const browser = browserKept(kept, serverOnly);
+  const locales = [...generated.entries].flatMap(([locale, entries]) =>
+    serverOnly.length === 0
+      ? [rule(config, locale, { code: code(locale, entries, kept) })]
+      : [
+          rule(config, locale, { code: code(locale, entries, kept) }, 'server'),
+          rule(config, locale, { code: code(locale, entries, browser) }, 'browser'),
+        ],
   );
   const index = { code: buildIndex(config, generated) };
   if (options.split !== true) return rulesOf([...locales, rule(config, 'index', index)]);
-  return rulesOf([...locales, rule(config, 'index', index, 'server'), ...splitRules(config, generated, options, '', kept)]);
+  return rulesOf([...locales, rule(config, 'index', index, 'server'), ...splitRules(config, generated, options, '', browser)]);
 }
 
 /**
@@ -217,14 +234,14 @@ function splitRules(
   prepend: string,
   kept?: (key: string) => boolean,
 ) {
-  writeAreas(config, generated, kept, options.keep);
+  writeAreas(config, generated, kept, options.keep, options.serverOnly);
   const index = rule(
     config,
     'index',
     { code: prepend + splitIndex(config, generated, options.keep, fileSpecifiers(config.out, areasDir(config))) },
     'browser',
   );
-  const areas = [...lazyAreas(generated, options.keep)];
+  const areas = [...lazyAreas(generated, options.keep, options.serverOnly)];
   if (areas.length === 0) return [index];
   const under = (dir: string) => escape(relative(config.root, dir).replaceAll('\\', '/'));
   const dirs = config.scan.dirs.map(under).filter((d) => d !== '');

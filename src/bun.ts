@@ -34,6 +34,7 @@ import {
   areaFilesOf,
   areaFilesPath,
   areaModule,
+  browserKept,
   beside,
   brokenIn,
   buildIndex,
@@ -79,6 +80,11 @@ export interface ProsebookBunOptions {
    * `split`, their areas load with the catalog.
    */
   keep?: string[];
+  /**
+   * Keys only a server reads, exactly or as `prefix.*`, as the Vite plugin's `serverOnly`: the page
+   * ships none of them, whatever code names them, and a server's own code keeps those it names.
+   */
+  serverOnly?: string[];
   /**
    * Split each locale by key in the page, as the Vite plugin's `split` does, so a lazy route loads
    * only the messages it reads. `Bun.build` needs `splitting: true`. A server's own code loads whole
@@ -129,6 +135,8 @@ export function prosebook(options: ProsebookBunOptions = {}): BunPlugin {
         if (unseen.length > 0) throw new Error(unseenMessage(unseen, config.root));
         kept = keeper(refs, options.keep, config.formats);
       }
+      // What a module loaded for the page keeps: none of the keys only a server reads.
+      const keptFor = (args: object) => (client(args) ? browserKept(kept, options.serverOnly) : kept);
       const reads = dev ? recordReads(readsPath) : '';
       if (dev) {
         // An edit to the config regenerates with it; the paths it names stay as they were at start.
@@ -151,7 +159,7 @@ export function prosebook(options: ProsebookBunOptions = {}): BunPlugin {
 
       const { groups, parts } =
         building && split
-          ? splitPlan(config, generated, options.keep)
+          ? splitPlan(config, generated, options.keep, options.serverOnly)
           : { groups: new Map<string, string>(), parts: new Map<string, string>() };
       const serverIndex = building && split ? linkAreaFiles(build, config, () => generated, groups) : (index: string) => index;
 
@@ -166,7 +174,9 @@ export function prosebook(options: ProsebookBunOptions = {}): BunPlugin {
         const loader = args.path.endsWith('.ts') ? 'ts' : 'js';
         if (!dev) {
           if (entries === undefined) return undefined;
-          if (building && prune !== false) return { contents: prunedModule(entries, kept), loader: 'js' };
+          // Unpruned, a locale ships whole, but to the page less the keys only a server reads.
+          const page = client(args) && (options.serverOnly ?? []).length > 0;
+          if (building && (prune !== false || page)) return { contents: prunedModule(entries, keptFor(args)), loader: 'js' };
           return { contents: generatedModule(config, generated, name) ?? '', loader };
         }
         if (entries !== undefined) return { contents: readFileSync(args.path, 'utf8') + hotLocale(name), loader };
@@ -182,9 +192,11 @@ export function prosebook(options: ProsebookBunOptions = {}): BunPlugin {
           const [part = '', locale] = path.split('/');
           if (locale !== undefined) {
             const entries = inAreas(generated.entries.get(locale) ?? [], membersOf(groups, part));
-            return { contents: prunedModule(entries, kept), loader: 'js' };
+            return { contents: prunedModule(entries, browserKept(kept, options.serverOnly)), loader: 'js' };
           }
-          const inline = building ? (_locale: string, entries: Entry[]) => localeExpression(compileLocale(entries, kept)) : undefined;
+          const inline = building
+            ? (_locale: string, entries: Entry[]) => localeExpression(compileLocale(entries, browserKept(kept, options.serverOnly)))
+            : undefined;
           return { contents: areaModule(config, generated, part, inline, undefined, groups, parts), loader: 'js' };
         });
         const dirs = config.scan.dirs.map((dir) => folderPattern(resolve(config.root, dir))).join('|');
@@ -192,7 +204,7 @@ export function prosebook(options: ProsebookBunOptions = {}): BunPlugin {
         build.onLoad({ filter: new RegExp(`^(?:${dirs})(?:[\\\\/].*\\.[cm]?[jt]sx?)?$`) }, (args) => {
           if (!client(args) || out.test(args.path) || /[\\/]node_modules[\\/]/.test(args.path)) return undefined;
           const code = readFileSync(args.path, 'utf8');
-          const named = partsNamed(code, lazyAreas(generated, options.keep), parts);
+          const named = partsNamed(code, lazyAreas(generated, options.keep, options.serverOnly), parts);
           return named.length === 0 ? undefined : { contents: importingAreas(code, args.path, named), loader: args.loader };
         });
       }

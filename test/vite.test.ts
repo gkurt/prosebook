@@ -266,6 +266,60 @@ test('a split build with every locale shipped waits on nothing, so its parts mer
   expect(await main.page()).toEqual(['Shop front', 'Cart heading']);
 });
 
+test.each([false, true])(
+  'a build for the browser, split %p, ships no key only a server reads, which a server build keeps',
+  async (split) => {
+    const config = await generated(
+      {
+        'copy/catalog/app.yaml': 'app.title: Shop front\napp.secret: Server secret\n',
+        'copy/catalog/api.yaml': 'api.not-found: Nothing here\n',
+        // The contract names its errors' keys, which the server reads and the page never does.
+        'src/contract.ts': "export const errors = { NOT_FOUND: 'api.not-found', SECRET: 'app.secret' };",
+        'src/main.ts': [
+          "import { createCopy } from 'prosebook';",
+          "import { catalog } from './copy/index.ts';",
+          "import { errors } from './contract.ts';",
+          'export async function page() {',
+          '  const copy = createCopy(catalog);',
+          '  await copy.ready;',
+          "  return [copy.t('app.title'), Object.keys(errors).length];",
+          '}',
+          'export function render(key: string) {',
+          '  // prosebook-ignore: the contract names every key it reads',
+          '  return createCopy(catalog).t(key as never);',
+          '}',
+        ].join('\n'),
+      },
+      { require: [] },
+    );
+    const shared = {
+      root: config.root,
+      logLevel: 'silent' as const,
+      configFile: false as const,
+      plugins: [prosebook({ config: { require: [] }, split, serverOnly: ['api.*', 'app.secret'] })],
+      resolve: { alias: [{ find: /^prosebook$/, replacement: join(import.meta.dir, '..', 'src', 'index.ts') }] },
+    };
+    const client = join(config.root, 'dist', 'client');
+    const entry = join(config.root, 'src', 'main.ts');
+    await build({ ...shared, build: { outDir: client, minify: false, lib: { entry, formats: ['es'], fileName: 'main' } } });
+    const js = readdirSync(client)
+      .map((f) => readFileSync(join(client, f), 'utf8'))
+      .join('\n');
+    expect(js).toContain('Shop front');
+    expect(js).not.toContain('Nothing here');
+    expect(js).not.toContain('Server secret');
+    // No module of the area only a server reads loads in the page.
+    expect(js).not.toMatch(/"src\/copy", "api/);
+    const main = (await import(join(client, 'main.js'))) as { page: () => Promise<[string, number]> };
+    expect(await main.page()).toEqual(['Shop front', 2]);
+
+    const server = join(config.root, 'dist', 'server');
+    await build({ ...shared, build: { outDir: server, minify: false, ssr: entry } });
+    const { render } = (await import(join(server, 'main.js'))) as { render: (key: string) => string };
+    expect([render('api.not-found'), render('app.secret')]).toEqual(['Nothing here', 'Server secret']);
+  },
+);
+
 test("a split build loads a lazy locale's areas in one file per chunk", async () => {
   const config = await generated(route, { require: [] });
   const outDir = join(config.root, 'dist');
