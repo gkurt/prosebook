@@ -1336,8 +1336,8 @@ fixable: `prosebook lint --fix` writes them, checking the whole catalog first.
 Paths keep `lint` and `judge` to the entries in those files: catalog and translation files, or under `catalog: false` the
 code's. Files, folders and globs from the config's folder, a `!` before one leaving it out. The whole catalog is still read,
 so `duplicate` compares an entry with the rest, and `judge` asks only of the entries named, keeping what the lock said of the
-others. A path holding no entry fails, saying what to name instead; `--fix --unsafe` merges across the catalog, so it takes
-none.
+others. A path holding no entry fails, saying what to name instead. `--fix` writes only the fixes in those files, and
+`--fix --unsafe` merges only the duplicate groups with an entry there, each group whole, its entries in other files too.
 
 ```bash
 prosebook lint copy/catalog/billing.yaml copy/locales/de

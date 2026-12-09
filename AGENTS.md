@@ -621,7 +621,8 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   reach a renamed key is named, unless something other than a reader is called with it (`CALLED`, `ALIAS`). Checked
   through `checkEdit` before anything is written; `loadCatalog` reads a catalog file the rename would
   create, as it does a translation file. `planMerge` is `lint --fix --unsafe`'s merge of each
-  `duplicate` group, through the same moves and code rewrite (`rewriteCode`, here without a prefix). A group
+  `duplicate` group with an entry in the paths the run names (its `inScope`), the whole group, through the same moves
+  and code rewrite (`rewriteCode`, here without a prefix). A group
   spanning areas keeps the entry the shared area holds, else moves its first there under `sharedKey`: its
   words' slug, as `extract` names one, then with its kind, then numbered. The kept entry's context is the
   group's notes as a list, each whole (`withContext`, `entry.ts`, one note written as a string). `Message.context` is

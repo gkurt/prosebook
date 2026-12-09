@@ -140,7 +140,7 @@ export interface MergePlan extends RenamePlan {
  * already differ in some locale is left, and a translation only another entry has is kept. A read
  * through a key prefix can't be followed, so it is named, as a rename names it.
  */
-export function planMerge(config: ResolvedConfig): MergePlan {
+export function planMerge(config: ResolvedConfig, inScope: (m: Message) => boolean = () => true): MergePlan {
   const plan: MergePlan = { keys: new Map(), files: new Map(), code: [], prefixed: [], problems: [], merged: [], skipped: [] };
   const catalog = loadCatalog(config, undefined, { partial: true });
   const taken = new Set(catalog.messages.map((m) => m.key));
@@ -150,6 +150,8 @@ export function planMerge(config: ResolvedConfig): MergePlan {
   // Per locale, the key whose translation the kept entry takes, for its anchor in the lock.
   const anchored: { into: string; keys: string[]; from: Map<string, string> }[] = [];
   for (const group of duplicateGroups(catalog.messages)) {
+    // A group reaching into the paths a run names is merged whole, its entries outside them too.
+    if (!group.some(inScope)) continue;
     const keys = group.map((m) => m.key);
     const across = shared !== undefined && group.some((m) => m.area !== group[0]!.area);
     const kept = (across ? group.find((m) => m.area === shared) : undefined) ?? group[0]!;

@@ -329,7 +329,6 @@ describe('lint <paths>', () => {
     const docs = cli(config.root, 'lint', 'copy/catalog', 'docs');
     expect(docs.stderr).toContain('error docs holds no entry the lint reads: it holds docs, which lint reads with --docs');
     expect(docs.code).toBe(1);
-    expect(cli(config.root, 'lint', '--fix', '--unsafe', 'copy/catalog').stderr).toContain('without paths');
   });
 
   test('keeps text in code to the folders named', () => {

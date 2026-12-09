@@ -529,10 +529,6 @@ function runLint(
     err('prosebook: --unsafe goes with --fix: prosebook lint --fix --unsafe');
     return 1;
   }
-  if (unsafe && scope !== undefined) {
-    err('prosebook: --unsafe merges duplicates across the catalog: run prosebook lint --fix --unsafe without paths');
-    return 1;
-  }
   if (config.inCode || docs) {
     if (fix && !docs) {
       err('prosebook: --fix writes to the catalog, and catalog is false: edit the text in the code');
@@ -582,7 +578,7 @@ function runLint(
     }
   }
   if (unsafe) {
-    const plan = planMerge(config);
+    const plan = planMerge(config, (m) => filesOf(m).some((file) => inScope(file, scope)));
     if (plan.problems.length > 0) {
       reportProblems(config, plan.problems, report);
       err('The merges would break the catalog, so nothing was merged.');
@@ -747,13 +743,15 @@ const JUDGE_OFF = 'prosebook: judge is off: set judge.models in the config, as d
 /** Whether a file is in the scope paths give `lint` and `judge`: every file is without any. */
 const inScope = (file: string, scope: Paths | undefined) => scope === undefined || inPaths(file, scope);
 
+/** The files an entry is in: the catalog's, its translations', and where text in code or the docs stands. */
+const filesOf = (m: Message) => [m.file, ...[...m.translations.values()].map((t) => t.file), ...(m.places ?? []).map((p) => p.file)];
+
 /**
  * The entries in the scope's files: the catalog's, a translation's, or where text in code or the docs
  * stands. A path holding none fails, with what the command reads there instead.
  */
 function scoped(config: ResolvedConfig, messages: Message[], scope: Paths | undefined): Message[] {
   if (scope === undefined) return messages;
-  const filesOf = (m: Message) => [m.file, ...[...m.translations.values()].map((t) => t.file), ...(m.places ?? []).map((p) => p.file)];
   const files = [...new Set(messages.flatMap(filesOf))];
   const problems = scope.include
     .filter((path) => !files.some((file) => inPaths(file, { include: [path], exclude: scope.exclude })))

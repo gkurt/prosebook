@@ -144,6 +144,24 @@ describe('rename', () => {
     expect(cli(config.root, 'lint', '--unsafe').stderr).toContain('--unsafe goes with --fix');
   });
 
+  test('lint --fix --unsafe with paths merges only the groups with an entry there, each whole', () => {
+    const config = fixture(
+      {
+        'prosebook.config.json': '{ "require": [] }',
+        'copy/catalog/app.yaml': `${SCHEMA_LINE}\napp.save:\n  kind: action\n  en: Save\napp.cancel:\n  kind: action\n  en: Cancel\n`,
+        'copy/catalog/billing.yaml': `${SCHEMA_LINE}\nbilling.save:\n  kind: action\n  en: Save\n`,
+        'copy/catalog/editor.yaml': `${SCHEMA_LINE}\neditor.cancel:\n  kind: action\n  en: Cancel\n`,
+      },
+      { require: [] },
+    );
+    generate(config);
+    const merged = cli(config.root, 'lint', '--fix', '--unsafe', 'copy/catalog/billing.yaml');
+    expect(merged.stdout).toContain('merged billing.save into app.save');
+    expect(merged.stdout).not.toContain('cancel');
+    expect(existsSync(join(config.root, 'copy/catalog/billing.yaml'))).toBe(false);
+    expect(read(config.root, 'copy/catalog/editor.yaml')).toContain('editor.cancel');
+  });
+
   test('a merged entry is named for its words, keeps every context, and stands apart as the file’s entries do', () => {
     const config = fixture(
       {
