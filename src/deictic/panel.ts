@@ -216,7 +216,7 @@ class Editor {
         'div',
         {},
         ...view.locales.filter((l) => l !== locale).map((l) => this.text(l)),
-        this.area('context', 'Context', f.context),
+        this.area('context', 'Context', f.context.join('\n\n'), 'Where the string appears. A blank line starts another note.'),
         el(
           'div',
           { className: 'row' },
@@ -284,7 +284,7 @@ class Editor {
     return {
       message: this.value('message'),
       translations: Object.fromEntries(this.view.locales.map((l) => [l, this.value(`translation.${l}`)])),
-      context: this.value('context'),
+      context: this.value('context').split(/\n\s*\n/),
       kind: this.value('kind'),
       surface: this.value('surface'),
       fragment: this.checkbox('fragment'),

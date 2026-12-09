@@ -175,7 +175,7 @@ export function fileOf(m: Message, locale: string, source: string): string {
 
 function docOf(m: Message): string[] {
   const lines = (m.text.length > 400 ? `${m.text.slice(0, 397)}...` : m.text).split('\n');
-  if (m.context) lines.push('', m.context);
+  for (const note of m.context ?? []) lines.push('', note);
   if (m.remove) lines.push('', 'Marked for removal in the catalog.');
   if (m.comment) lines.push('', `Comment: ${m.comment}`);
   return lines.map(docText);

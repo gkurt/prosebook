@@ -183,7 +183,8 @@ function stateOf(config: ResolvedConfig, message: Message, locale: string): Judg
   };
   if (message.places === undefined) state['key'] = message.key;
   if (translated) state['source'] = message.text;
-  if (message.context !== undefined) state['context'] = message.context;
+  // One note as a string, as before lists, so what the lock holds for it stands.
+  if (message.context !== undefined) state['context'] = message.context.length === 1 ? message.context[0]! : message.context;
   if (message.kind !== undefined) state['kind'] = named(message.kind, config.kinds[message.kind]?.doc);
   if (message.surface !== undefined) state['surface'] = named(message.surface, config.surfaces[message.surface]);
   if (message.argDocs.size > 0) state['placeholders'] = Object.fromEntries(message.argDocs);

@@ -111,7 +111,7 @@ function typesBlock(catalog: Catalog, locales: string[]): string {
   const rows = catalog.messages.map((m) => {
     // An MF2 message with variants spans lines; each is a line of the doc comment.
     const lines = (m.text.length > 400 ? `${m.text.slice(0, 397)}...` : m.text).split('\n');
-    if (m.context) lines.push('', m.context);
+    for (const note of m.context ?? []) lines.push('', note);
     const tagDocs = m.tags.filter((t) => m.argDocs.has(t) && !m.args.has(t));
     if (tagDocs.length > 0) lines.push('', ...tagDocs.map((t) => `\`<${t}>\`: ${sentence(m.argDocs.get(t)!)}`));
     if (m.remove) lines.push('', 'Marked for removal in the catalog.');
@@ -301,7 +301,11 @@ export function catalogSchema(config: ResolvedConfig): object {
         description: 'Where the string sits.',
         oneOf: Object.entries(config.surfaces).map(([k, d]) => ({ const: k, description: d })),
       },
-      context: { type: 'string', description: 'One sentence telling a translator where the string appears and what it answers to.' },
+      context: {
+        description:
+          'Where the string appears and what it answers to, for a translator: a sentence, or a list of them where entries were merged.',
+        oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' }, minItems: 1 }],
+      },
       args: { type: 'object', description: 'What each placeholder holds.', additionalProperties: { type: 'string' } },
       closed: {
         type: 'array',

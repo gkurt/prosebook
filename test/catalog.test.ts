@@ -107,6 +107,33 @@ describe('catalog checks', () => {
     expect(todoOf(config, catalog, new Map(), 'de', false).text).toContain('#   <link>: links to the terms of sale');
   });
 
+  test('a context may be a list of notes, each said apart in the types and to the translator', () => {
+    const config = fixture({
+      'copy/catalog/app.yaml': [
+        'app.save:',
+        '  context:',
+        '    - The button at the foot of the settings form.',
+        '    - The button in the editor’s toolbar.',
+        '  en: Save',
+        '',
+      ].join('\n'),
+      'copy/locales/de.yaml': '{}\n',
+    });
+    const { catalog, files } = generate(config, { check: true });
+    expect(catalog.problems).toEqual([]);
+    expect(catalog.messages[0]!.context).toEqual(['The button at the foot of the settings form.', 'The button in the editor’s toolbar.']);
+    expect(files.get(join(config.out, 'index.ts'))).toContain(
+      '   * The button at the foot of the settings form.\n   *\n   * The button in the editor’s toolbar.',
+    );
+    expect(todoOf(config, catalog, new Map(), 'de', false).text).toContain(
+      '# The button at the foot of the settings form.\n# The button in the editor’s toolbar.',
+    );
+    expect(problemsOf({ 'copy/catalog/app.yaml': 'app.a:\n  context: []\n  en: x\napp.b:\n  context: [Here., 2]\n  en: x\n' })).toEqual([
+      'copy/catalog/app.yaml app.a: context is a non-empty string, or a list of them',
+      'copy/catalog/app.yaml app.b: context is a non-empty string, or a list of them',
+    ]);
+  });
+
   test("a select arm ICU can't name says what it can", () => {
     const problems = problemsOf({ 'copy/catalog/app.yaml': `app.a:\n${entry('{type, select, application/pdf {PDF} other {File}}')}` });
     expect(problems).toEqual([

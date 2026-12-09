@@ -105,8 +105,19 @@
         ]
       },
       "context": {
-        "type": "string",
-        "description": "One sentence telling a translator where the string appears and what it answers to."
+        "description": "Where the string appears and what it answers to, for a translator: a sentence, or a list of them where entries were merged.",
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        ]
       },
       "args": {
         "type": "object",

@@ -1356,9 +1356,10 @@ export function lint(messages: Message[], config: ResolvedConfig, catalog: reado
     ];
     // The context, as plain text, for the rules that read one: a writer copies its words into the copy. Not a draft,
     // `TODO: say where this appears…`, which `loadCatalog` asks to rewrite, and which no writer copies.
-    if (message.context !== undefined && !message.context.startsWith('TODO')) {
-      const ast = [{ type: TYPE.literal, value: message.context }] as MessageFormatElement[];
-      locales.push({ locale: config.source, ast, written: message.context, file: message.file, context: true });
+    for (const note of message.context ?? []) {
+      if (note.startsWith('TODO')) continue;
+      const ast = [{ type: TYPE.literal, value: note }] as MessageFormatElement[];
+      locales.push({ locale: config.source, ast, written: note, file: message.file, context: true });
     }
     // An exemption is the entry's, so it holds in every locale, and is still needed if any locale needs it.
     const fired = new Set<string>();

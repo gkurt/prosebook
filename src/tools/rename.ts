@@ -165,9 +165,10 @@ export function planMerge(config: ResolvedConfig): MergePlan {
     const area = into.slice(0, into.indexOf('.'));
     const file = rel(join(config.catalog, `${area}.yaml`));
     moveEntry(config, unsaved, kept.file, file, kept.key, into, true);
-    const contexts = [...new Set([kept, ...rest].flatMap((m) => m.context?.trim() || []))];
-    if (contexts.length > 1 || contexts[0] !== kept.context?.trim())
-      unsaved.set(resolve(config.root, file), withContext(contentOf(config, file, unsaved), into, contexts.join(' '), config.source));
+    // Each entry's notes kept whole, as items of a list, since each says a place the string stands.
+    const contexts = [...new Set([kept, ...rest].flatMap((m) => m.context ?? []))];
+    if (contexts.length > (kept.context?.length ?? 0))
+      unsaved.set(resolve(config.root, file), withContext(contentOf(config, file, unsaved), into, contexts, config.source));
     const from = new Map<string, string>();
     for (const l of locales) {
       const owner = group.find((m) => m.translations.has(l))!;

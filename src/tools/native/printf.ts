@@ -32,7 +32,7 @@ export interface Printf {
 /** The context and what each argument holds, on one line, for the comment above an entry. */
 export function noteOf(m: Message): string {
   const lines = [
-    m.context,
+    ...(m.context ?? []),
     ...[...m.args.keys()].map((a) => (m.argDocs.has(a) ? `${a}: ${m.argDocs.get(a)!.replace(/\.$/, '')}.` : undefined)),
   ];
   return docText(lines.filter((l) => l !== undefined && l !== '').join(' '));

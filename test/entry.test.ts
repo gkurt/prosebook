@@ -46,7 +46,7 @@ describe('editing an entry in place', () => {
   test('an entry reads in every locale, as fields', () => {
     const view = readEntry(project(), 'cart.items');
     expect(view.locales).toEqual(['de', 'fr', 'tr']);
-    expect(view.fields).toMatchObject({ kind: 'state', context: 'Counts what is in the cart.', args: { count: 'how many items' } });
+    expect(view.fields).toMatchObject({ kind: 'state', context: ['Counts what is in the cart.'], args: { count: 'how many items' } });
     expect(view.fields.translations).toEqual({ de: '{count, plural, other {# Artikel}}', fr: '', tr: '' });
     expect(view.argNames).toEqual(['count']);
   });
@@ -58,7 +58,7 @@ describe('editing an entry in place', () => {
       ...view.fields,
       message: 'Your cart',
       kind: 'name',
-      context: 'Heads the cart.',
+      context: ['Heads the cart.'],
       translations: { de: 'Dein Warenkorb', fr: 'Panier', tr: 'Sepet: hepsi' },
     };
     expect(save(config, 'cart.title', fields).problems).toEqual([]);

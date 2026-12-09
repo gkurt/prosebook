@@ -675,19 +675,19 @@ and explains every field. `generate --check` fails on a file without it; a file 
 
 ### Fields
 
-| Field      |                                                                                                                                      |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `en`       | The message. The field is named after `source` in the config.                                                                        |
-| `context`  | One sentence telling a translator where the string appears. Required by default.                                                     |
-| `args`     | What each placeholder holds, and what each tag wraps. Required for every placeholder when `context` is.                              |
-| `kind`     | `name`, `action`, `description` or `state`. The lint holds each to its budget.                                                       |
-| `surface`  | Where it sits: `label`, `heading`, `tooltip`, `error`, `empty`, `hint`, …                                                            |
-| `closed`   | Selects that take only the arms they name: `closed: [mode]` types `mode` as `'dark' \| 'light'`.                                     |
-| `min`      | The least a plural's count can be: `min: { sites: 2 }` asks no `one` of English, but still of Russian.                               |
-| `fragment` | `true` where it completes something beside it, so sentence rules don't apply.                                                        |
-| `allow`    | Lint rules the entry is exempt from, each with the reason.                                                                           |
-| `comment`  | A change asked of whoever edits the entry next. A warning until made and deleted.                                                    |
-| `remove`   | `true` marks the entry for removal, with the entry's translations and the code reading the entry. A warning until the entry is gone. |
+| Field      |                                                                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `en`       | The message. The field is named after `source` in the config.                                                                                  |
+| `context`  | One sentence telling a translator where the string appears, or a list of them where the string appears in several places. Required by default. |
+| `args`     | What each placeholder holds, and what each tag wraps. Required for every placeholder when `context` is.                                        |
+| `kind`     | `name`, `action`, `description` or `state`. The lint holds each to its budget.                                                                 |
+| `surface`  | Where it sits: `label`, `heading`, `tooltip`, `error`, `empty`, `hint`, …                                                                      |
+| `closed`   | Selects that take only the arms they name: `closed: [mode]` types `mode` as `'dark' \| 'light'`.                                               |
+| `min`      | The least a plural's count can be: `min: { sites: 2 }` asks no `one` of English, but still of Russian.                                         |
+| `fragment` | `true` where it completes something beside it, so sentence rules don't apply.                                                                  |
+| `allow`    | Lint rules the entry is exempt from, each with the reason.                                                                                     |
+| `comment`  | A change asked of whoever edits the entry next. A warning until made and deleted.                                                              |
+| `remove`   | `true` marks the entry for removal, with the entry's translations and the code reading the entry. A warning until the entry is gone.           |
 
 Kinds and surfaces are configurable. A key can name an entry and prefix others: `alerts.mute` and `alerts.mute.hint`.
 
@@ -1352,7 +1352,7 @@ rule CI should fail on wherever it runs is set to `'error'` under `lint.rules`.
 their translations agree: words a translator wrote apart are two entries. `prosebook lint --fix --unsafe` also merges each group: the first entry
 stays, the others go with their translations, and every string literal naming one reads the kept key. A group spanning areas
 keeps the entry `extract.shared` already holds, or moves the first there under a key from its words (`common.saving`, then
-`common.saving-state` where that is taken). The kept entry's `context` is every context the group had. It's unsafe because words alike may be translated apart: a group whose translations differ in a
+`common.saving-state` where that is taken). The kept entry's `context` is a list of every context the group had, each as written. It's unsafe because words alike may be translated apart: a group whose translations differ in a
 locale is left and named, and an entry exempt from `duplicate` is never merged. A read through a key prefix is named, to fix by
 hand. The code rewritten is the project's, [as a rename's is](#rename).
 
@@ -2039,7 +2039,7 @@ npm install -D deictic
   `deictic({ plugins: [prosebook({ shortcut: { modifiers: ['Shift'] } })] })`, from `prosebook/deictic`.
 - The tab opens on the text pressed, in the locale it was read in, the source beside a translation, with lint's findings as you
   type and a **Fix** for each. **More** holds the rest of the entry: its other locales, context, kind, surface, what each
-  placeholder holds, closed each time. Hovering the key outlines the string on the page. Opened on an element some other way, it lists the strings in it to pick from.
+  placeholder holds, closed each time. A blank line in the context starts another of its notes. Hovering the key outlines the string on the page. Opened on an element some other way, it lists the strings in it to pick from.
 - <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> saves after checking the whole catalog; the page updates in place, and deictic's
   undo takes the edit back. **Open entry** opens it in your editor, in the file of the field last in focus.
 - **Comment** and **Mark for removal** write `comment:` and `remove: true`, warnings in `generate` and `check` for whoever edits

@@ -54,7 +54,7 @@ export function exportOf(
     for (const m of list) {
       lines.push(`    <unit id="${m.key}">`);
       const notes = [
-        ['context', m.context],
+        ...(m.context ?? []).map((note) => ['context', note]),
         ['kind', m.kind],
         ['surface', m.surface],
         ...argNotes(m).map(([held, said]) => ['placeholder', `${held}: ${said}`]),

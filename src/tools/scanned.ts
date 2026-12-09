@@ -368,7 +368,7 @@ export function scannedMessages(config: ResolvedConfig, places: readonly Hardcod
       area: '',
       file: first.file,
       ...role,
-      context: contextOf(first),
+      context: [contextOf(first)],
       // What each placeholder stands for, which the judge reads, and `asWrittenIn` writes back.
       argDocs: holes,
       fragment: false,

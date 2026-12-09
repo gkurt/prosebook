@@ -52,7 +52,7 @@ describe('a broken entry', () => {
     const fields = {
       message: 'Your basket',
       translations: {},
-      context: 'The heading of the cart.',
+      context: ['The heading of the cart.'],
       kind: '',
       surface: '',
       fragment: false,

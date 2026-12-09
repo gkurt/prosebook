@@ -158,7 +158,7 @@ describe('roles guessed from where text stands', () => {
       'Empty cart': ['action', 'action'],
       'Gift wrap': ['name', 'label'],
     });
-    expect(scannedMessages(config, places).find((m) => m.key === 'Check Out Now')!.context).toBe('Text in a <button>.');
+    expect(scannedMessages(config, places).find((m) => m.key === 'Check Out Now')!.context).toEqual(['Text in a <button>.']);
   });
 
   test('only the kinds and surfaces the config defines', () => {

@@ -48,8 +48,11 @@ export interface Message {
   file: string;
   kind?: string;
   surface?: string;
-  /** One sentence telling a translator where the string appears. */
-  context?: string;
+  /**
+   * Where the string appears and what it does, for a translator: one note, or several where entries were merged, each
+   * kept as written. Never empty.
+   */
+  context?: string[];
   /** What each placeholder holds, keyed by argument name, and what each tag wraps, by tag. */
   argDocs: Map<string, string>;
   /** Completes something beside it rather than standing as a sentence, so sentence rules do not apply. */
@@ -185,7 +188,8 @@ export function loadCatalog(config: ResolvedConfig, unsaved?: ReadonlyMap<string
       if (message.remove) warn('marked for removal: delete the entry, its translations and the code that reads it');
       if (message.comment !== undefined) warn(`a comment to act on, then delete: ${message.comment}`);
       // `prosebook extract`'s drafts, which only a person or an agent reading the code can finish.
-      if (message.context?.startsWith('TODO') === true) warn('context is a draft: say where the string appears and what it does');
+      if (message.context?.some((c) => c.startsWith('TODO')) === true)
+        warn('context is a draft: say where the string appears and what it does');
       for (const [name, said] of message.argDocs) if (said.startsWith('TODO')) warn(`args.${name} is a draft: say what it holds`);
     }
   }
@@ -230,7 +234,7 @@ function readEntry(
   if (kind !== undefined && !(kind in config.kinds)) fail(`kind is one of ${Object.keys(config.kinds).join(', ')}`);
   const surface = optionalString(entry, 'surface', fail);
   if (surface !== undefined && !(surface in config.surfaces)) fail(`surface is one of ${Object.keys(config.surfaces).join(', ')}`);
-  const context = optionalString(entry, 'context', fail);
+  const context = optionalStrings(entry, 'context', fail);
   if (entry.fragment !== undefined && typeof entry.fragment !== 'boolean') fail('fragment is true or false');
   const comment = optionalString(entry, 'comment', fail);
   if (entry.remove !== undefined && typeof entry.remove !== 'boolean') fail('remove is true or false');
@@ -777,6 +781,18 @@ function optionalString(entry: Record<string, unknown>, field: string, fail: (m:
     return undefined;
   }
   return value.trim();
+}
+
+/** A string or a list of them, as a list: `context`, which a merge of entries makes a list. */
+function optionalStrings(entry: Record<string, unknown>, field: string, fail: (m: string) => void): string[] | undefined {
+  const value = entry[field];
+  if (value === undefined) return undefined;
+  const items = Array.isArray(value) ? value : [value];
+  if (items.length === 0 || items.some((v) => typeof v !== 'string' || v.trim() === '')) {
+    fail(`${field} is a non-empty string, or a list of them`);
+    return undefined;
+  }
+  return items.map((v: string) => v.trim());
 }
 
 function stringMap(entry: Record<string, unknown>, field: string, fail: (m: string) => void): Map<string, string> {

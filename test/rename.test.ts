@@ -215,7 +215,7 @@ describe('rename', () => {
         '',
         'common.loading-state:\n  kind: state\n  en: Loading…',
         '',
-        'common.saving:\n  kind: state\n  context: Beside an output being saved. Under the password form while it saves.\n  en: Saving…',
+        'common.saving:\n  kind: state\n  context:\n    - Beside an output being saved.\n    - Under the password form while it saves.\n  en: Saving…',
         '',
         'common.decline:\n  kind: action\n  context: Closes the cookie notice.\n  en: Decline',
         '',

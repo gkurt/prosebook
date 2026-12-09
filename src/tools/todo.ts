@@ -36,7 +36,7 @@ export function todoOf(
   for (const m of wanted) {
     const lines = byArea.get(m.area) ?? [];
     lines.push('');
-    if (m.context) lines.push(`# ${m.context}`);
+    for (const note of m.context ?? []) lines.push(`# ${note}`);
     const what = [m.kind && `kind: ${m.kind}`, m.surface && `surface: ${m.surface}`].filter(Boolean).join(', ');
     if (what) lines.push(`# ${what}`);
     for (const [held, said] of argNotes(m)) lines.push(`#   ${held}: ${said}`);

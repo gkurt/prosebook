@@ -624,7 +624,9 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   `duplicate` group, through the same moves and code rewrite (`rewriteCode`, here without a prefix). A group
   spanning areas keeps the entry the shared area holds, else moves its first there under `sharedKey`: its
   words' slug, as `extract` names one, then with its kind, then numbered. The kept entry's context is the
-  group's contexts joined (`withContext`, `entry.ts`). A moved entry stands a blank line apart where the
+  group's notes as a list, each whole (`withContext`, `entry.ts`, one note written as a string). `Message.context` is
+  always a list, which every reader says note by note: the types, todo, XLIFF, the lint (a literal each) and the judge (one
+  note as a string, so the lock's hashes from before lists stand). The inspector's field puts a blank line between notes. A moved entry stands a blank line apart where the
   file's entries do (`spaced`), and `cut` takes an entry's blank line with it.
 
 `site/` is the homepage, and the only demo: an Astro site and a workspace, importing prosebook from `dist`

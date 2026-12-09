@@ -128,7 +128,7 @@ const FIELDS = ['context', 'kind', 'surface', 'fragment', 'args', 'closed', 'min
 function fieldsOf(m: Message): Record<(typeof FIELDS)[number], string> {
   const map = (entries: Map<string, unknown>) => JSON.stringify([...entries].sort(([a], [b]) => (a < b ? -1 : 1)));
   return {
-    context: m.context ?? '',
+    context: JSON.stringify(m.context ?? []),
     kind: m.kind ?? '',
     surface: m.surface ?? '',
     fragment: String(m.fragment),

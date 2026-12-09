@@ -22,7 +22,8 @@ export interface EntryFields {
   message: string;
   /** By locale. Empty or missing is no translation, so the locale falls back. */
   translations: Record<string, string>;
-  context: string;
+  /** Each note on where the string appears; none is no context. */
+  context: string[];
   kind: string;
   surface: string;
   fragment: boolean;
@@ -260,7 +261,7 @@ function viewOf(config: ResolvedConfig, catalog: Catalog, key: string): EntryVie
     fields: {
       message: message.text,
       translations: Object.fromEntries(catalog.locales.map((l) => [l, message.translations.get(l)?.text ?? ''])),
-      context: message.context ?? '',
+      context: message.context ?? [],
       kind: message.kind ?? '',
       surface: message.surface ?? '',
       fragment: message.fragment,
@@ -320,7 +321,7 @@ function withFields(file: string, key: string, fields: EntryFields, source: stri
   const wanted: [string, unknown][] = [
     ['kind', fields.kind.trim() || undefined],
     ['surface', fields.surface.trim() || undefined],
-    ['context', fields.context.trim() || undefined],
+    ['context', contextValue(fields.context)],
     ['args', Object.keys(args).length > 0 ? args : undefined],
     ['fragment', fields.fragment || undefined],
     ['comment', fields.comment.trim() || undefined],
@@ -351,8 +352,15 @@ function withFields(file: string, key: string, fields: EntryFields, source: stri
   return print(doc);
 }
 
+/** A context as the catalog writes it: one note as a string, several as a list, none left out. */
+function contextValue(notes: readonly string[]): string | string[] | undefined {
+  const kept = notes.map((n) => n.trim()).filter((n) => n !== '');
+  return kept.length > 1 ? kept : kept[0];
+}
+
 /** An entry's context replaced, and nothing else: a `key: message` entry gains a mapping to hold it. */
-export function withContext(file: string, key: string, context: string, source: string): string {
+export function withContext(file: string, key: string, notes: readonly string[], source: string): string {
+  const context = contextValue(notes);
   const doc = parse(file);
   const entry = doc.get(key, true);
   if (!isMap(entry)) {
