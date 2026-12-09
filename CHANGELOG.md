@@ -1,3 +1,13 @@
+## prosebook@0.38.0
+
+### `lint --fix --unsafe <paths>` merges only the duplicate groups with an entry in those paths
+
+It was refused with paths. Each group is merged whole, its entries in other files too, and a judge's rewrites are written only in the paths named.
+
+### An entry's `context` may be a list of notes, and merging duplicates keeps each context as an item of that list
+
+`lint --fix --unsafe` used to join the merged entries' contexts into one sentence. The types, `todo`, XLIFF, the lint and the judge read each note on its own, and the copy inspector puts a blank line between notes.
+
 ## prosebook@0.37.1
 
 ### `split` splits builds only, so dev serves whole locales
