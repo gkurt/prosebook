@@ -2042,7 +2042,7 @@ npm install -D deictic
   placeholder holds, closed each time. A blank line in the context starts another of its notes. Hovering the key outlines the string on the page. Opened on an element some other way, it lists the strings in it to pick from.
 - <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> saves after checking the whole catalog; the page updates in place, and deictic's
   undo takes the edit back. **Open entry** opens it in your editor, in the file of the field last in focus.
-- **Comment** and **Mark for removal** write `comment:` and `remove: true`, warnings in `generate` and `check` for whoever edits
+- **Comment**, under More, and **Mark for removal**, a toggle beside Save, write `comment:` and `remove: true`, warnings in `generate` and `check` for whoever edits
   next, a coding agent included.
 - It matches the text under the pointer to what the runtime read, so text changed after reading (`.toUpperCase()`) can't be traced.
   Under Vite and Astro that includes what the dev server rendered; under Next, webpack and Bun, only text read in the browser.

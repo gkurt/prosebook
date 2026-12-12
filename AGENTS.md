@@ -506,7 +506,7 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   `panel.ts` draws in deictic's shadow root with its custom properties, every class under `.prosebook`: the text as read
   and, beside a translation, the source; the rest under More, closed each time; Save shows its keys as caps. While typing it posts
   the edit unsaved and shows the view's `findings`, each with its `fixed` text, so no lint code ships to the browser;
-  Save is `context.apply`, and `unsaved` names Save while there's an edit. Its comment field and Mark for removal write
+  Save is `context.apply`, and `unsaved` names Save while there's an edit. Its comment field and the Mark for removal toggle beside Save write
   the entry's `comment` and `remove`: requests for whoever edits next, which `loadCatalog` reports as warnings so agents
   find them. Keep it lean: what the tab doesn't show by default belongs under More, and editing as YAML is the editor's.
 - `src/tools/entry.ts`: an entry in every locale, as fields, and edits to it. Every edit is checked as the whole catalog (`loadCatalog`'s `unsaved`, which also reads

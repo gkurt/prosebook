@@ -8,8 +8,8 @@
  * editor asks the `entry` route to check the edit unsaved, and a finding selects its words or, with a fix, makes
  * it: no lint code ships to the browser.
  *
- * A reviewer who would rather ask than edit leaves a comment, or marks the entry for removal: both are written in
- * the catalog, where whoever edits next, often an agent, finds them among the warnings.
+ * A reviewer who would rather ask than edit leaves a comment, or marks the entry for removal with the toggle beside
+ * Save: both are written in the catalog, where whoever edits next, often an agent, finds them among the warnings.
  *
  * It draws in deictic's shadow root, with deictic's custom properties, every class under `.prosebook`.
  */
@@ -45,6 +45,7 @@ export const STYLE = `
 .prosebook .grow { flex: 1; }
 .prosebook button.quiet { border: 0; color: var(--deictic-muted); }
 .prosebook button.quiet:hover { color: var(--deictic-fg); }
+.prosebook button[aria-pressed='true'] { color: var(--deictic-problem); border-color: currentColor; }
 .prosebook .hint { font-size: 12px; color: var(--deictic-muted); }
 .prosebook label { display: grid; gap: 4px; font-size: 12px; font-weight: 500; color: var(--deictic-muted); }
 .prosebook textarea { font: 13px/1.45 system-ui, sans-serif; resize: vertical; }
@@ -123,6 +124,11 @@ class Editor {
   /** What the Save button says, beside its keys' caps. */
   private readonly saying = el('span', { textContent: 'Save' });
   private readonly saveButton = button({ className: 'primary' }, () => void this.save());
+  /** Marks the entry for removal: pressed, the entry is saved with `remove: true`. */
+  private readonly removal = button({ textContent: 'Mark for removal' }, () => {
+    this.removal.ariaPressed = String(this.removal.ariaPressed !== 'true');
+    this.edited();
+  });
   /** What lint said, and each locale's text it said it of: a finding's place and fix are in that text. */
   private findings: EntryFinding[] = [];
   private checked = new Map<string, string>();
@@ -145,6 +151,7 @@ class Editor {
     this.locale = locale;
     this.focused = locale;
     this.heard(view);
+    this.removal.ariaPressed = String(view.fields.remove);
     root.replaceChildren(this.bar(), this.body(), this.problems, this.footer());
     this.saved = JSON.stringify(this.fields());
     this.showFindings();
@@ -191,7 +198,7 @@ class Editor {
     const mac = /Mac|iP/.test(navigator.platform);
     // Its keys as caps in the button itself, as in deictic's own tips.
     this.saveButton.append(this.saying, el('kbd', { textContent: mac ? '⌘' : 'Ctrl' }), el('kbd', { textContent: '↵' }));
-    return el('div', { className: 'bar' }, el('span', { className: 'grow' }), this.saveButton);
+    return el('div', { className: 'bar' }, el('span', { className: 'grow' }), this.removal, this.saveButton);
   }
 
   /** The text as read, the source beside a translation, and the rest of the entry under More. */
@@ -232,12 +239,7 @@ class Editor {
           ),
         ),
         this.area('comment', 'Comment', f.comment, 'Ask whoever edits next for a change'),
-        el(
-          'div',
-          { className: 'row' },
-          el('label', { className: 'check' }, el('input', { type: 'checkbox', name: 'fragment', checked: f.fragment }), 'Fragment'),
-          el('label', { className: 'check' }, el('input', { type: 'checkbox', name: 'remove', checked: f.remove }), 'Mark for removal'),
-        ),
+        el('label', { className: 'check' }, el('input', { type: 'checkbox', name: 'fragment', checked: f.fragment }), 'Fragment'),
       ),
     );
     const body = document.createDocumentFragment();
@@ -290,7 +292,7 @@ class Editor {
       fragment: this.checkbox('fragment'),
       args,
       comment: this.value('comment'),
-      remove: this.checkbox('remove'),
+      remove: this.removal.ariaPressed === 'true',
     };
   }
 
