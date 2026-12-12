@@ -1,3 +1,9 @@
+## prosebook@0.38.1
+
+### The copy inspector's **Mark for removal** is a toggle beside Save
+
+It was a checkbox under More. Pressed, the entry is saved with `remove: true`.
+
 ## prosebook@0.38.0
 
 ### `lint --fix --unsafe <paths>` merges only the duplicate groups with an entry in those paths

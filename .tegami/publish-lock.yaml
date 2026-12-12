@@ -1,48 +1,44 @@
 core:changelogs:
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `lint --fix --unsafe <paths>` merges only the duplicate groups with an entry in those paths\n\nIt was refused with paths. Each group is merged whole, its entries in other files too, and a judge's rewrites are written only in the paths named.\n"
-    filename: unsafe-in-paths.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: minor\n---\n\n### An entry's `context` may be a list of notes, and merging duplicates keeps each context as an item of that list\n\n`lint --fix --unsafe` used to join the merged entries' contexts into one sentence. The types, `todo`, XLIFF, the lint and the judge read each note on its own, and the copy inspector puts a blank line between notes.\n"
-    filename: context-list.md
+  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### The copy inspector's **Mark for removal** is a toggle beside Save\n\nIt was a checkbox under More. Pressed, the entry is saved with `remove: true`.\n"
+    filename: removal-toggle.md
     v: 0.0.0
 core:packages:
   - changelogIds:
-      - unsafe-in-paths.md
-      - context-list.md
+      - removal-toggle.md
     id: npm:prosebook
     updated: true
-  - id: npm:site
-    updated: false
-  - id: npm:example-rspack
+  - id: npm:example-vite
     updated: false
   - id: npm:example-node
     updated: false
-  - id: npm:example-vue
-    updated: false
-  - id: npm:example-next
-    updated: false
   - id: npm:example-svelte
     updated: false
-  - id: npm:example-solid
-    updated: false
-  - id: npm:example-preact
+  - id: npm:example-vue
     updated: false
   - id: npm:example-tanstack-start
     updated: false
-  - id: npm:example-vite
+  - id: npm:example-rspack
+    updated: false
+  - id: npm:example-next
+    updated: false
+  - id: npm:example-solid
+    updated: false
+  - id: npm:site
     updated: false
   - id: npm:example-bun
+    updated: false
+  - id: npm:example-preact
     updated: false
 npm:packages:
   - id: npm:prosebook
-  - id: npm:site
-  - id: npm:example-rspack
-  - id: npm:example-node
-  - id: npm:example-vue
-  - id: npm:example-next
-  - id: npm:example-svelte
-  - id: npm:example-solid
-  - id: npm:example-preact
-  - id: npm:example-tanstack-start
   - id: npm:example-vite
+  - id: npm:example-node
+  - id: npm:example-svelte
+  - id: npm:example-vue
+  - id: npm:example-tanstack-start
+  - id: npm:example-rspack
+  - id: npm:example-next
+  - id: npm:example-solid
+  - id: npm:site
   - id: npm:example-bun
+  - id: npm:example-preact
