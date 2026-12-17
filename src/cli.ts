@@ -449,6 +449,18 @@ function sayErrors(config: ResolvedConfig, catalog: Catalog, report?: SarifRepor
   err(`${problems.length} error(s) in the catalog: those entries are left out until they're fixed.\n`);
 }
 
+/**
+ * What a command's last line adds where errors left something out, named, since the errors themselves go to stderr,
+ * which a pipe or a tail of the output drops: without it the line reads as a pass.
+ */
+function leftOut(catalog: Catalog): string {
+  const broken = [...new Set(errorsIn(catalog).map(whereOf))];
+  if (broken.length === 0) return '';
+  const more = broken.length > NAMED_LEFT_OUT ? ` and ${broken.length - NAMED_LEFT_OUT} more` : '';
+  return `, with ${broken.length} left out for errors: ${broken.slice(0, NAMED_LEFT_OUT).join(', ')}${more}`;
+}
+const NAMED_LEFT_OUT = 3;
+
 function rel(config: ResolvedConfig, path: string) {
   return relative(config.root, path).replaceAll('\\', '/');
 }
@@ -467,7 +479,7 @@ function runGenerate(config: ResolvedConfig, check: boolean, report?: SarifRepor
   const summary = `${catalog.messages.length} messages, ${catalog.locales.length + 1} locale(s)${staleCount > 0 ? `, ${staleCount} stale translation(s)` : ''}`;
   if (check) {
     if (changed.length === 0) {
-      out(`prosebook: generated files are up to date (${summary})`);
+      out(`prosebook: generated files are up to date (${summary})${leftOut(catalog)}`);
       return broken;
     }
     // A catalog file is listed for its schema line, which generate adds.
@@ -484,7 +496,9 @@ function runGenerate(config: ResolvedConfig, check: boolean, report?: SarifRepor
     return 1;
   }
   // A dev server may have written them a moment before, so "nothing changed" would mislead.
-  out(`prosebook: ${changed.length === 0 ? 'the generated files are current' : `wrote ${changed.length} file(s)`} (${summary})`);
+  out(
+    `prosebook: ${changed.length === 0 ? 'the generated files are current' : `wrote ${changed.length} file(s)`} (${summary})${leftOut(catalog)}`,
+  );
   return broken;
 }
 
@@ -598,22 +612,21 @@ function runLint(
   const unneeded = findings.filter((f) => f.unallow !== undefined).length;
   const broken = errorsIn(catalog).length;
   if (findings.length === 0) {
-    out(
-      `prosebook: ${read.length} messages pass the writing rules${broken > 0 ? `, and ${broken} broken entr${broken === 1 ? 'y was' : 'ies were'} left out` : ''}`,
-    );
+    out(`prosebook: ${read.length} messages pass the writing rules${leftOut(catalog)}`);
   } else {
     sayTotals(
       findings,
       catalog.messages,
       'Fix the string, or add `allow: { <rule>: <why> }` where the rule is wrong about it.',
       '',
-      strict,
+      strict || broken > 0,
     );
     if (fixable > 0) err(`${fixable} of them can be fixed with prosebook lint --fix.`);
     const rewrites = `${rewritable} entr${rewritable === 1 ? 'y has' : 'ies have'} a judge's rewrite`;
     if (rewritable > 0) err(`${rewrites}: read it, then write it with prosebook lint --fix --unsafe.`);
     const exemptions = `${unneeded} exemption${unneeded === 1 ? ' is' : 's are'} no longer needed`;
     if (unneeded > 0) err(`${exemptions}: prosebook lint --fix --unsafe removes them.`);
+    if (broken > 0) err(`This still fails${leftOut(catalog)}`);
   }
   return errors + broken > 0 || (strict && findings.length > 0) ? 1 : 0;
 }
@@ -669,7 +682,7 @@ const NAME_AT = 3;
  * capitalized often enough to be names, for `lint.properNouns`. A word `messages` also write in
  * lowercase is a Title Case label's, not a name: "Pipeline Name" beside "the pipeline".
  */
-function sayTotals(findings: readonly Finding[], messages: readonly Message[], hint: string, what = '', strict = false): void {
+function sayTotals(findings: readonly Finding[], messages: readonly Message[], hint: string, what = '', fails = false): void {
   const errors = findings.filter((f) => f.severity === 'error').length;
   err(`\n${errors} error(s), ${findings.length - errors} warning(s)${what}. ${hint}`);
   const byRule = new Map<string, number>();
@@ -678,7 +691,7 @@ function sayTotals(findings: readonly Finding[], messages: readonly Message[], h
     const counts = [...byRule].sort(([a, m], [b, n]) => (n === m ? (a < b ? -1 : 1) : n - m));
     err(`By rule: ${counts.map(([rule, n]) => `${rule} ${n}`).join(', ')}.`);
   }
-  if (errors === 0 && !strict)
+  if (errors === 0 && !fails)
     err("Warnings alone exit 0: to fail CI on a rule, set it to 'error' under lint.rules, or run lint --strict to fail on any.");
   // Counted by string: text in code is found at every place it stands.
   const named = new Map<string, Set<string>>();
@@ -1106,7 +1119,7 @@ function runStatus(config: ResolvedConfig, strict: boolean, verbose: boolean, re
   if (report !== undefined) reportStatus(config, catalog, stale, strict ? 'error' : 'warning', report);
   const total = catalog.messages.length;
   if (catalog.locales.length === 0) {
-    out(`prosebook: ${total} messages in ${config.source}, no translations yet`);
+    out(`prosebook: ${total} messages in ${config.source}, no translations yet${leftOut(catalog)}`);
     return broken;
   }
   let incomplete = false;
@@ -1128,6 +1141,7 @@ function runStatus(config: ResolvedConfig, strict: boolean, verbose: boolean, re
   }
   if (incomplete && !verbose)
     out('\n`prosebook status --verbose` lists the keys; `prosebook todo <locale>` prints them ready to translate.');
+  if (broken > 0) out(`\nprosebook: ${total} messages counted${leftOut(catalog)}`);
   return strict && incomplete ? 1 : broken;
 }
 
@@ -1455,7 +1469,7 @@ function runScan(config: ResolvedConfig, strict: boolean, lintToo: boolean, fix:
       : '',
   ].filter(Boolean);
   out(
-    `prosebook: scanned ${result.files} file(s): ${result.hardcoded.length} hardcoded string(s), ${result.formatted.length} formatted in code, ${unused.length} unused key(s), ${unseen} unseen read(s), ${tests} test(s) saying the copy as text` +
+    `prosebook: scanned ${result.files} file(s): ${result.hardcoded.length} hardcoded string(s), ${result.formatted.length} formatted in code, ${unused.length} unused key(s), ${unseen} unseen read(s), ${tests} test(s) saying the copy as text${leftOut(catalog)}` +
       (hints.length > 0 ? `. ${hints.join('; ')}.` : ''),
   );
   let lintErrors = 0;

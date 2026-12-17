@@ -19,6 +19,8 @@ describe('a broken entry', () => {
     'copy/lock.json': JSON.stringify({ version: 2, sources: {}, translations: { de: { 'cart.items': 'aaaaaaaaaa:bbbbbbbbbb' } } }),
   };
 
+  const leftOut = ', with 1 left out for errors: copy/catalog/cart.yaml cart.items';
+
   test('is reported, and generate writes the rest of the catalog and fails', () => {
     const { root } = fixture(files);
     const run = cli(root, 'generate');
@@ -44,7 +46,29 @@ describe('a broken entry', () => {
       // Said once, even by check, which renders the catalog for each of its parts.
       expect(run.stderr.split('cart.items: is not valid ICU').length).toBe(2);
     }
-    expect(cli(root, 'lint').stdout).toContain('2 messages pass the writing rules, and 1 broken entry was left out');
+    expect(cli(root, 'lint').stdout).toContain(`2 messages pass the writing rules${leftOut}`);
+  });
+
+  test('is named in the last line of each command, so a pipe that drops stderr still says it', () => {
+    const { root } = fixture(files);
+    for (const args of [['generate'], ['generate'], ['generate', '--check'], ['scan'], ['status']])
+      expect(cli(root, ...args).stdout.trimEnd()).toEndWith(leftOut);
+    rmSync(join(root, 'copy/locales/de.yaml'));
+    expect(cli(root, 'status').stdout).toContain(`no translations yet${leftOut}`);
+  });
+
+  test("is named after lint's totals, which don't say that warnings alone exit 0", () => {
+    const { root } = fixture({
+      'copy/catalog/app.yaml': [
+        'app.hint:\n  context: A hint.\n  en: Look over there\n',
+        "app.build:\n  context: The platform.\n  args: { os: The platform }\n  en: '{os, select, darwin-arm64 {Mac} other {PC}}'\n",
+      ].join(''),
+    });
+    const run = cli(root, 'lint');
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain('0 error(s), 1 warning(s)');
+    expect(run.stderr).not.toContain('Warnings alone exit 0');
+    expect(run.stderr.trimEnd()).toEndWith('This still fails, with 1 left out for errors: copy/catalog/app.yaml app.build');
   });
 
   test("doesn't stop an edit to another entry, or an import", () => {

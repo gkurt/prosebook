@@ -1288,7 +1288,8 @@ and write nothing. `scan` also lists the formatting done in code, which `--stric
 so it needs a config first, and one with `catalog: false` keeps the text in the code.
 
 **Broken entries** (a message that doesn't parse, a missing field, drifted placeholders) are reported with their fix and left out;
-every command carries on with the rest and fails at the end. An edit, fix or import is refused only for the problems it brings.
+every command carries on with the rest and fails at the end, its last line naming what it left out. An edit, fix or import is
+refused only for the problems it brings.
 
 ### Lint
 
