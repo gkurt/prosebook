@@ -1,48 +1,48 @@
 core:changelogs:
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### The last line of `generate`, `lint`, `scan` and `status` names each broken entry left out\n\n`generate` said the files were current and `lint` that warnings alone exit 0, with the error only on stderr, further up.\n"
-    filename: left-out-named.md
+  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### Native targets pick plural forms by CLDR 49's rules\n"
+    filename: cldr-49.md
     v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### The copy inspector's **Mark for removal** is a toggle beside Save\n\nIt was a checkbox under More. Pressed, the entry is saved with `remove: true`.\n"
-    filename: removal-toggle.md
+  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `extract` reads types from TypeScript 7.1\n\n7.1 moved its API, so `extract` fell back to the syntax and wrote `{count}` with a number that didn't typecheck.\n"
+    filename: typescript-7-1.md
     v: 0.0.0
 core:packages:
   - changelogIds:
-      - left-out-named.md
-      - removal-toggle.md
+      - cldr-49.md
+      - typescript-7-1.md
     id: npm:prosebook
     updated: true
   - id: npm:site
     updated: false
   - id: npm:example-preact
     updated: false
-  - id: npm:example-bun
+  - id: npm:example-vue
     updated: false
   - id: npm:example-rspack
     updated: false
-  - id: npm:example-tanstack-start
-    updated: false
-  - id: npm:example-vue
-    updated: false
-  - id: npm:example-solid
-    updated: false
   - id: npm:example-vite
     updated: false
-  - id: npm:example-node
+  - id: npm:example-bun
     updated: false
   - id: npm:example-next
     updated: false
   - id: npm:example-svelte
+    updated: false
+  - id: npm:example-tanstack-start
+    updated: false
+  - id: npm:example-solid
+    updated: false
+  - id: npm:example-node
     updated: false
 npm:packages:
   - id: npm:prosebook
   - id: npm:site
   - id: npm:example-preact
-  - id: npm:example-bun
-  - id: npm:example-rspack
-  - id: npm:example-tanstack-start
   - id: npm:example-vue
-  - id: npm:example-solid
+  - id: npm:example-rspack
   - id: npm:example-vite
-  - id: npm:example-node
+  - id: npm:example-bun
   - id: npm:example-next
   - id: npm:example-svelte
+  - id: npm:example-tanstack-start
+  - id: npm:example-solid
+  - id: npm:example-node
