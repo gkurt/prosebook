@@ -151,7 +151,11 @@ export function Inbox({ user, files, when, children }: { user: { name: string };
     ]);
   });
 
-  test("a project on TypeScript 5 or 6 is typed through that compiler's own API", async () => {
+  // 5 and 6 have the compiler API, and 7.1 moved the one 7.0 has, which the repo's own TypeScript covers.
+  test.each([
+    ['typescript-5', 'TypeScript 5.0.4'],
+    ['typescript-7.1', 'TypeScript 7.1.2'],
+  ])("a project on %s is typed through that compiler's own API", async (installed, source) => {
     const config = fixture({
       'tsconfig.json': JSON.stringify({
         compilerOptions: { strict: true, jsx: 'react-jsx', module: 'esnext', moduleResolution: 'bundler', noEmit: true },
@@ -164,14 +168,13 @@ export function Inbox({ user, files, when, children }: { user: { name: string };
         '}',
       ].join('\n'),
     });
-    // The project's own TypeScript is the repo's 5.0.
     mkdirSync(join(config.root, 'node_modules'));
-    symlinkSync(resolve('node_modules', 'typescript-5'), join(config.root, 'node_modules', 'typescript'), 'junction');
+    symlinkSync(resolve('node_modules', installed), join(config.root, 'node_modules', 'typescript'), 'junction');
     const plan = await planExtract(
       config,
       ['Inbox', 'Picker'].map((name) => join(config.root, 'src', `${name}.tsx`)),
     );
-    expect(plan.types).toBe('TypeScript 5.0.4');
+    expect(plan.types).toBe(source);
     expect(plan.files[0]!.extractions.map((x) => x.message)).toEqual([
       'Hi {name}, you have {filesCount, plural, one {# file} other {# files}}.',
       'Kept {kept, number} of them.',

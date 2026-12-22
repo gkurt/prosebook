@@ -283,6 +283,7 @@
     "tsdown": "^0.23.4",
     "typescript": "^7.0.2",
     "typescript-5": "npm:typescript@5.0.4",
+    "typescript-7.1": "npm:typescript@7.1.2",
     "vite": "^8.3.5",
     "vue": "^3.5.44",
     "webpack": "^5.112.2"

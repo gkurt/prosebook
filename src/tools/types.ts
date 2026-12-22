@@ -2,9 +2,9 @@
  * What kind of value an expression in JSX holds, so `extract` can write `{n, number}` for a number and
  * `{d, date, medium}` for a date instead of a bare `{x}`, which is text and prints a number unformatted.
  *
- * The project's own TypeScript answers where it can: 7 or later through its `unstable/async` API, 5 and 6 through
- * the compiler API they share, a program per project. The syntax of the expression answers where it can't: a
- * JavaScript project, a file outside any tsconfig, or no TypeScript installed. Not 7's `unstable/sync` API: on Linux
+ * The project's own TypeScript answers where it can: 7 or later through its `async` API (`unstable/async` in 7.0),
+ * 5 and 6 through the compiler API they share, a program per project. The syntax of the expression answers where it can't: a
+ * JavaScript project, a file outside any tsconfig, or no TypeScript installed. Not 7's `sync` API: on Linux
  * and macOS it reads the compiler's pipes through a Node internal (`stdout._handle.fd`) that Bun doesn't have, so
  * under Bun it throws.
  */
@@ -127,7 +127,8 @@ export async function typescriptOracle(root: string, files: readonly string[]): 
   if (installed === undefined) return undefined;
   const source = `TypeScript ${installed.version}`;
   if (Number.parseInt(installed.version, 10) < 7) return classicOracle(installed.dir, source);
-  const entry = exported(installed.exports, './unstable/async');
+  // 7.1 took the API out of `unstable/`.
+  const entry = exported(installed.exports, './async') ?? exported(installed.exports, './unstable/async');
   if (entry === undefined) return undefined;
   let ts: typeof TsAsync;
   try {
@@ -139,7 +140,11 @@ export async function typescriptOracle(root: string, files: readonly string[]): 
   let snapshot: Awaited<ReturnType<InstanceType<typeof ts.API>['updateSnapshot']>>;
   try {
     api = new ts.API({ cwd: root });
-    snapshot = await api.updateSnapshot({ openProjects: configs });
+    // `updateSnapshot` in 7.0, whose types these are; private since 7.1, which has `createSnapshot`.
+    const opener = api as typeof api & { createSnapshot?: typeof api.updateSnapshot };
+    snapshot = await (opener.createSnapshot === undefined
+      ? api.updateSnapshot({ openProjects: configs })
+      : opener.createSnapshot({ openProjects: configs }));
   } catch {
     return undefined;
   }
