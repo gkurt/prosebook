@@ -711,7 +711,7 @@ other's and `generate --check` passes on both.
 
 #### Voice guidelines
 
-The guide also lists seven guidelines against the habits an agent shows when writing copy from the code:
+The guide also lists eight guidelines against the habits an agent shows when writing copy from the code:
 
 | Rule                       | Guideline                                                                                    |
 | -------------------------- | -------------------------------------------------------------------------------------------- |
@@ -722,6 +722,10 @@ The guide also lists seven guidelines against the habits an agent shows when wri
 | `voice/familiar-context`   | Copy names the thing, never points at the thing: `The workflow's name`, not `Its name`       |
 | `voice/phrases`            | A phrase where a phrase does: `Saved`, not `Your changes have been saved.`                   |
 | `voice/state-consequence`  | A condition is a clause: `When worktrees are enabled, a session…`, not `Enabled, a session…` |
+| `voice/performing`         | A line says the plain fact, never a slogan: not `Off frontier models, fast.`                 |
+
+A judge's `voice/performing` finding is an error, so `check` fails on it. The guide tells an agent to rewrite the line, and
+leaves `approve` to a person.
 
 They're guidelines, not checks. Each is about meaning, which a word list would flag in sound copy as often as it caught, but a
 model can judge, with [`prosebook judge`](#judge). A switch's state is one example `voice/own-words` gives: `Enabled` or
@@ -792,14 +796,14 @@ export default defineConfig({
 });
 ```
 
-| Preset         | Audience                          | Rules                                                                                                |
-| -------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `plain`        | government, health, banking       | `formal`'s, `plain/words` (`commence` is `start`), and `plain/idioms`, a guideline                   |
-| `professional` | tools people use at work          | `formal`'s                                                                                           |
-| `friendly`     | apps people choose to use         | `contractions` on                                                                                    |
-| `technical`    | developers and operators          | none                                                                                                 |
-| `playful`      | games, hobbies, lifestyle         | `contractions` on, and `playful/serious-moments`, a guideline keeping errors and confirmations plain |
-| `formal`       | the formal form of `you`, no more | `contractions` off, `formal/expanded` (`can't` is `cannot`) and `formal/exclamation` on              |
+| Preset         | Audience                          | Rules                                                                                                                        |
+| -------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `plain`        | government, health, banking       | `formal`'s, `plain/words` (`commence` is `start`), and `plain/idioms`, a guideline                                           |
+| `professional` | tools people use at work          | `formal`'s                                                                                                                   |
+| `friendly`     | apps people choose to use         | `contractions` on                                                                                                            |
+| `technical`    | developers and operators          | none                                                                                                                         |
+| `playful`      | games, hobbies, lifestyle         | `contractions` on, `voice/performing` off, and `playful/serious-moments`, a guideline keeping errors and confirmations plain |
+| `formal`       | the formal form of `you`, no more | `contractions` off, `formal/expanded` (`can't` is `cannot`) and `formal/exclamation` on                                      |
 
 A preset's severities sit over `lint.extends` and under `lint.rules`: `off` turns a rule off, and `warn` or `error` turns it on at
 least that high, so `friendly` under `strict` keeps `contractions` an error. A team's own preset extends prosebook's, each field of

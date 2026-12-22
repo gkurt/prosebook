@@ -378,7 +378,7 @@ export function writingGuide(config: ResolvedConfig, translations: readonly stri
   );
   if (config.judge === undefined || !guided.some(([, { rule }]) => isGuideline(rule))) return unformatted(out);
   out.push(
-    `Then run \`prosebook judge\`: a model reads each entry you added or changed against the guidelines above, and the lock keeps each verdict. The work is not done until judge has run. \`prosebook check\` ${config.judge.unjudged === 'error' ? 'fails on' : 'warns of'} every entry no judge has read as written. Rewrite each entry judge finds breaking a guideline and run judge again, or, where the model is wrong, pass the entry with \`prosebook approve <key>\`.`,
+    `Then run \`prosebook judge\`: a model reads each entry you added or changed against the guidelines above, and the lock keeps each verdict. The work is not done until judge has run. \`prosebook check\` ${config.judge.unjudged === 'error' ? 'fails on' : 'warns of'} every entry no judge has read as written. Rewrite each entry judge finds breaking a guideline and run judge again, or, where the model is wrong, pass the entry with \`prosebook approve <key>\`.${guided.some(([name, { severity }]) => name === 'voice/performing' && severity !== 'off') ? ' An agent never approves or exempts an entry found performing: rewrite the entry, or ask a person to approve it.' : ''}`,
     '',
   );
   return unformatted(out);

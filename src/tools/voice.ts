@@ -288,6 +288,14 @@ export const VOICE: Plugin = {
       description:
         'A phrase where a phrase does: a status, a detail, a toast or a label reads `Saved`, `Not connected` or `3 running`, not `Your changes have been saved.` A phrase leaves out the subject and the helping verb, and may run as long as the phrase needs: `Sandbox saved to resume later`, `Password set for {email}` and `Signing in with GitHub…` are phrases, and keep to this guideline. Only a full sentence, with a subject and a helping verb, on a surface where a phrase would do, breaks the guideline.',
     },
+    // The habit of a model writing as an ad would. No word list finds the next one, so the judge weighs the manner.
+    // An error, as a line written for effect is wrong on every surface.
+    performing: {
+      type: 'guideline',
+      recommended: 'error',
+      description:
+        'Copy never performs. Write as a competent adult explains something to a respected colleague, in words the writer would say out loud in a meeting. A line never draws attention to the wording: no slogan, punchline, clipped fragment for effect, dramatic pause, wordplay, or attempt to sound bold, clever or cute. `Use open models instead of third-party vendors`, not `Off frontier models, fast.` Rewrite a line that performs from the plain fact, never by polishing the line. The manner breaks the guideline, not the claim: a heading that states a benefit in ordinary words, such as `Automatic updates for every device`, keeps to the guideline, and so does a short plain label, status or button, such as `Saved`, `3 running` or `No API keys`.',
+    },
     // `fronted-modifier` finds the participles a pattern can; the judge weighs the rest, a state written as an
     // adjective or a phrase (`Offline,`, `Outside a repository,`), which no pattern tells from a time or a place.
     'state-consequence': {

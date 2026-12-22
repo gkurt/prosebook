@@ -192,6 +192,7 @@
             "voice/placeholder-values",
             "voice/familiar-context",
             "voice/phrases",
+            "voice/performing",
             "voice/state-consequence",
             "voice/pointing",
             "voice/of-its-own",

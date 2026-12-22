@@ -527,7 +527,8 @@ export const PRESETS: Record<string, Preset> = {
     name: 'playful',
     tone: TONES.playful,
     lint: {
-      rules: { contractions: 'warn' },
+      // Wordplay is the tone here, which `voice/performing` holds against a line.
+      rules: { contractions: 'warn', 'voice/performing': 'off' },
       plugins: [
         {
           name: 'playful',

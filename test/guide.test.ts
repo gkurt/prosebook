@@ -113,6 +113,17 @@ describe('the writing guide', () => {
     expect(lines({ rules: { 'voice/own-words': 'warn' } }, 'de')).toHaveLength(1);
   });
 
+  test('an agent leaves approving a line that performs to a person, unless the guideline is off', () => {
+    const judge = { models: [{ id: 'fake/judge', judge: () => Promise.resolve({ probabilities: {} }) }] };
+    const guide = (config: object) => writingGuide(fixture({}, { judge, ...config }));
+    expect(guide({})).toContain('- Copy never performs.');
+    expect(guide({})).toContain('An agent never approves or exempts an entry found performing');
+    for (const off of [{ lint: { rules: { 'voice/performing': 'off' } } }, { extends: 'playful' }]) {
+      expect(guide(off)).not.toContain('Copy never performs.');
+      expect(guide(off)).not.toContain('found performing');
+    }
+  });
+
   test('a guideline finds nothing in the lint', () => {
     const config = fixture(
       { 'copy/catalog/app.yaml': 'app.failed:\n  context: Saving failed.\n  surface: error\n  en: It failed.\n' },
