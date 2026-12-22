@@ -261,7 +261,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "ai": "^7.0.164",
     "astro": "^7.4.5",
-    "cldr-core": "48",
+    "cldr-core": "49",
     "deictic": "^0.12.1",
     "fast-check": "^4.11.0",
     "husky": "^9.1.7",

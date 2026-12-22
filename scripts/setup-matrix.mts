@@ -92,7 +92,7 @@ const STARTERS: Record<string, Starter> = {
     out: 'dist',
   },
   next: {
-    scaffold: (dir, pm) => `npx --yes create-next-app@latest ${dir} --yes --ts --app --skip-install --disable-git --use-${pm}`,
+    scaffold: (dir, pm) => `npx --yes create-next-app@latest ${dir} --yes --ts --app --src-dir --skip-install --disable-git --use-${pm}`,
     config: 'next.config.ts',
     extract: ['src/app/page.tsx'],
     wire: (dir) => {
