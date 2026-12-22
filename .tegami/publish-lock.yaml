@@ -1,48 +1,44 @@
 core:changelogs:
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### Native targets pick plural forms by CLDR 49's rules\n"
-    filename: cldr-49.md
-    v: 0.0.0
-  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `extract` reads types from TypeScript 7.1\n\n7.1 moved its API, so `extract` fell back to the syntax and wrote `{count}` with a number that didn't typecheck.\n"
-    filename: typescript-7-1.md
+  - content: "---\npackages:\n  prosebook:\n    type: minor\n---\n\n### `voice/performing`, a guideline against copy written for effect\n\nThe judge finds slogans, punchlines and clipped fragments, such as `Off frontier models, fast.`, and `check` fails on them. The guide tells an agent to rewrite the line from the plain fact and leaves approving it to a person. Entries already judged are asked again, since the guidelines changed. The `playful` preset turns it off.\n"
+    filename: performing.md
     v: 0.0.0
 core:packages:
   - changelogIds:
-      - cldr-49.md
-      - typescript-7-1.md
+      - performing.md
     id: npm:prosebook
     updated: true
   - id: npm:site
     updated: false
-  - id: npm:example-preact
+  - id: npm:example-rspack
     updated: false
   - id: npm:example-vue
     updated: false
-  - id: npm:example-rspack
-    updated: false
-  - id: npm:example-vite
+  - id: npm:example-next
     updated: false
   - id: npm:example-bun
-    updated: false
-  - id: npm:example-next
     updated: false
   - id: npm:example-svelte
     updated: false
   - id: npm:example-tanstack-start
     updated: false
+  - id: npm:example-node
+    updated: false
   - id: npm:example-solid
     updated: false
-  - id: npm:example-node
+  - id: npm:example-preact
+    updated: false
+  - id: npm:example-vite
     updated: false
 npm:packages:
   - id: npm:prosebook
   - id: npm:site
-  - id: npm:example-preact
-  - id: npm:example-vue
   - id: npm:example-rspack
-  - id: npm:example-vite
-  - id: npm:example-bun
+  - id: npm:example-vue
   - id: npm:example-next
+  - id: npm:example-bun
   - id: npm:example-svelte
   - id: npm:example-tanstack-start
-  - id: npm:example-solid
   - id: npm:example-node
+  - id: npm:example-solid
+  - id: npm:example-preact
+  - id: npm:example-vite
