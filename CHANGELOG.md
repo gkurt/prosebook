@@ -1,3 +1,11 @@
+## prosebook@0.38.2
+
+### Native targets pick plural forms by CLDR 49's rules
+
+### `extract` reads types from TypeScript 7.1
+
+7.1 moved its API, so `extract` fell back to the syntax and wrote `{count}` with a number that didn't typecheck.
+
 ## prosebook@0.38.1
 
 ### The last line of `generate`, `lint`, `scan` and `status` names each broken entry left out
