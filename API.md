@@ -2053,7 +2053,7 @@ npm install -D deictic
 ## Playground
 
 `prosebook/playground` is the tools built for a browser, over files held in memory: what `generate`, `lint` and `lint --fix`
-make of a catalog, for an editor or a demo of your own. The [homepage's demo](https://gkurt.com/prosebook/#try)
+make of a catalog, for an editor or a demo of your own. The [homepage's demo](https://prosebook.dev/#try)
 runs on it.
 
 ```ts

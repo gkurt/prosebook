@@ -3,10 +3,9 @@ import { deictic } from 'deictic/vite';
 import { prosebook } from 'prosebook/astro';
 import { prosebook as copyInspector } from 'prosebook/deictic';
 
-// Served from gkurt.com/prosebook/, and deployed from _site at the repo's root by pages.yml.
+// Served from prosebook.dev, and deployed from _site at the repo's root by pages.yml.
 export default defineConfig({
-  site: 'https://gkurt.com',
-  base: '/prosebook',
+  site: 'https://prosebook.dev',
   outDir: '../_site',
   integrations: [prosebook()],
   // The playground loads the tools late; prebundled up front, the dev server doesn't find their

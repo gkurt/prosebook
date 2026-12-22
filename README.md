@@ -1,8 +1,8 @@
-# <img src="https://gkurt.com/prosebook/icon.svg" width="40" height="40" alt="" align="top"> prosebook
+# <img src="https://prosebook.dev/icon.svg" width="40" height="40" alt="" align="top"> prosebook
 
 Every string your app shows, in one typed catalog. For React, React Native, Preact, Vue, Svelte, Solid and any JavaScript.
 
-[Homepage](https://gkurt.com/prosebook/) · [Try it](https://gkurt.com/prosebook/#try) · [API reference](API.md)
+[Homepage](https://prosebook.dev/) · [Try it](https://prosebook.dev/#try) · [API reference](API.md)
 
 The words live in YAML, one entry per string, with the context a translator needs beside them. The code
 holds only keys, so changing what the app says is an edit to the catalog, not to the code.
