@@ -208,6 +208,13 @@
         "default": "./dist/ai.js"
       }
     },
+    "./cloud": {
+      "prosebook@dev": "./src/cloud.ts",
+      "import": {
+        "types": "./dist/cloud.d.ts",
+        "default": "./dist/cloud.js"
+      }
+    },
     "./prose": {
       "prosebook@dev": "./src/prose.ts",
       "import": {

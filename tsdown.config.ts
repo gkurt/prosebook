@@ -36,6 +36,7 @@ export default defineConfig([
       cli: 'src/cli.ts',
       ai: 'src/ai.ts',
       prose: 'src/prose.ts',
+      cloud: 'src/cloud.ts',
     },
     format: 'esm',
     platform: 'node',

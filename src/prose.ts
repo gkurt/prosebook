@@ -4,7 +4,17 @@
  * Prose's API is OpenAI's chat completions, plus `references`: writing whose voice Prose matches, not its words.
  * It gives no logprobs, so a judge's probabilities are what the model writes, as `languageJudge`'s are.
  */
-import { judgeInstructions, judgeSchema, priced, readJudgeOutput, usageOf, type JudgeOutput, type Price } from './models.ts';
+import {
+  judgeInstructions,
+  judgeSchema,
+  priced,
+  readJudgeOutput,
+  retryAfter,
+  usageOf,
+  wait,
+  type JudgeOutput,
+  type Price,
+} from './models.ts';
 import type { Judge } from './tools/judge.ts';
 import type { Translator } from './tools/translate.ts';
 
@@ -179,25 +189,4 @@ function clientOf(options: ProseOptions) {
   }
 
   return { model, apiKey, complete };
-}
-
-/** Milliseconds before asking again: what `Retry-After` says, else 1, 2, 4… seconds. */
-function retryAfter(response: Response, attempt: number): number {
-  const seconds = Number(response.headers.get('retry-after'));
-  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 1000 * 2 ** attempt;
-}
-
-function wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason);
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        reject(signal.reason);
-      },
-      { once: true },
-    );
-  });
 }

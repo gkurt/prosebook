@@ -1225,7 +1225,8 @@ prosebook: translated 11 entries into de, and accepted 1 stale one(s) as still r
 - **`batch`** is how many entries one request holds, 40 unless set. When the command names no locale, prosebook
   translates every locale the catalog has. To translate a locale with no file yet, name the locale, as `prosebook translate fr`.
 - `languageTranslator` takes any AI SDK language model, with `ai` installed, and a `price` in US dollars per million tokens
-  to say what a run cost. `proseTranslator` from `prosebook/prose` asks [Prose](#prose), with no `ai` installed. A
+  to say what a run cost. `proseTranslator` from `prosebook/prose` asks [Prose](#prose), and `cloudTranslator` from
+  `prosebook/cloud` asks [Prosebook's cloud](#prosebooks-cloud), both with no `ai` installed. A
   `Translator` of your own is `{ id, translate({ prompt, locale }) }`, returning `{ text }`.
 
 Without a model in the config, `todo --prompt` writes the same prompt for a model of your own choosing, and `import` reads the
@@ -1607,6 +1608,36 @@ export default defineConfig({
   model first in `models` to decide, and Prose's rewrite is shown, as the decision model gives none.
 - `model`, `baseURL`, `temperature`, `maxRetries` (2: a request refused with 429, 502 or 503 is asked again), `headers` and
   `fetch` are passed through.
+
+#### Prosebook's cloud
+
+Prosebook's cloud judges and translates for whoever is signed in, with no model key and no package to install:
+
+```bash
+prosebook login    # approve a code in the browser (--no-browser: only print the address)
+prosebook whoami   # who is signed in, and what's left this month
+prosebook logout
+```
+
+```ts
+import { cloudJudge, cloudTranslator } from 'prosebook/cloud';
+
+export default defineConfig({
+  judge: { models: [cloudJudge()] },
+  translate: { model: cloudTranslator() },
+});
+```
+
+- **Signing in sends no copy anywhere.** The two lines in the config do: `prosebook judge` and `prosebook translate` then send
+  the entries they ask about. The cloud keeps the tokens and the cost of each request, never the copy.
+- **Each person has $1 of requests a month.** A request past it is refused with the day the allowance renews.
+- **CI needs no token**, since `check` reads the verdicts in the lock. `cloudJudge` counts as asked even when nobody is signed in, so
+  `check` fails on an entry nobody judged.
+- **The token** is saved in `~/.config/prosebook/credentials.json`, or under `XDG_CONFIG_HOME`, never in the project.
+  `PROSEBOOK_TOKEN` is read over the saved token, for a machine with no browser.
+- **The lock names the judge `prosebook/judge-1`.** The model behind a name stays the same. A new model gets a new name, which
+  asks about every entry again: `cloudJudge({ model })` and `cloudTranslator({ model })` choose one.
+- `judge-1` gives no rewrites. `threshold`, `maxRetries` (2) and `fetch` work as they do for `proseJudge`.
 
 #### Approving
 

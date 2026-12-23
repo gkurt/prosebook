@@ -3,11 +3,13 @@
  * The `prosebook` command. Each subcommand is a function of the resolved config; `check` runs the
  * ones CI needs in one go.
  */
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { moreKeys } from './runtime/formats.ts';
+import { cloudUrl, signIn, signOut, tokenFromEnv, whoIsSignedIn, type Me } from './session.ts';
 import { scanSources, watchCatalog } from './tools/bundle.ts';
 import {
   CatalogError,
@@ -117,6 +119,10 @@ Commands:
                           entry breaking one; --locale, and --rule for one rule). With catalog:
                           false, name text in code by its words or as file:line; with --docs,
                           the docs' prose the same way
+  login                   Sign in to Prosebook's cloud in the browser, for cloudJudge and cloudTranslator
+                          from prosebook/cloud  (--no-browser: only print the address)
+  logout                  Sign out, and forget the token login saved
+  whoami                  Who is signed in, and what's left of this month's allowance
   check                   generate --check, lint and status --strict together, for CI: fails on
                           entries not judged as written (judge.unjudged: 'warn' to warn instead),
                           and warns of reads whose key a pruned build can't see and of tests
@@ -225,7 +231,14 @@ let out = (s = '') => process.stdout.write(`${s}\n`);
 const err = (s = '') => process.stderr.write(`${s}\n`);
 
 /** The options only some commands read, each refused elsewhere rather than passed by unread. */
-const OPTION_COMMANDS = { rule: ['approve'], locale: ['approve'], kind: ['find'], surface: ['find'], area: ['extract'] };
+const OPTION_COMMANDS = {
+  rule: ['approve'],
+  locale: ['approve'],
+  kind: ['find'],
+  surface: ['find'],
+  area: ['extract'],
+  'no-browser': ['login'],
+};
 
 /** The arguments, or undefined once a line says what's wrong with them: Node's own error is a stack trace. */
 function argsOf(argv: string[]) {
@@ -283,6 +296,7 @@ const OPTIONS = {
   format: { type: 'string' },
   docs: { type: 'boolean' },
   'no-install': { type: 'boolean' },
+  'no-browser': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean', short: 'v' },
 } as const;
@@ -312,6 +326,9 @@ async function run(command: string, rest: string[], values: NonNullable<ReturnTy
   }
   const root = values.root ?? process.cwd();
   if (command === 'init') return init(root, values['no-install'] !== true);
+  if (command === 'login') return runLogin(root, values['no-browser'] !== true);
+  if (command === 'logout') return runLogout();
+  if (command === 'whoami') return runWhoami();
   const loaded = await configAt(root, command, values.docs === true);
   if (loaded.inCode && CATALOG_COMMANDS.includes(command)) {
     err(`prosebook: ${command} reads the catalog, and catalog is false in the config: set catalog to a folder to use it`);
@@ -751,7 +768,8 @@ function lintEntries(
   return found;
 }
 
-const JUDGE_OFF = 'prosebook: judge is off: set judge.models in the config, as decisionJudge from prosebook/ai makes one';
+const JUDGE_OFF =
+  'prosebook: judge is off: set judge.models in the config, as cloudJudge from prosebook/cloud or decisionJudge from prosebook/ai makes one';
 
 /** Whether a file is in the scope paths give `lint` and `judge`: every file is without any. */
 const inScope = (file: string, scope: Paths | undefined) => scope === undefined || inPaths(file, scope);
@@ -1330,7 +1348,7 @@ function runImport(config: ResolvedConfig, locale: string | undefined, file: str
 }
 
 const TRANSLATE_OFF =
-  'prosebook: translate is off: set translate.model in the config, as languageTranslator from prosebook/ai makes one; `prosebook todo <locale> --prompt` writes the prompt for a model of your own';
+  'prosebook: translate is off: set translate.model in the config, as cloudTranslator from prosebook/cloud or languageTranslator from prosebook/ai makes one; `prosebook todo <locale> --prompt` writes the prompt for a model of your own';
 
 async function runTranslate(config: ResolvedConfig, named: string[]): Promise<number> {
   const translate = config.translate;
@@ -1687,6 +1705,83 @@ async function init(root: string, install: boolean): Promise<number> {
   if (jsx) out('or move the text already in your JSX there with `prosebook extract`,');
   out(`then \`prosebook generate\` and \`createCopy(catalog)\` from the generated ${relative(root, config.out).replaceAll('\\', '/')}.`);
   return 0;
+}
+
+/** What `login` says to add, where the config doesn't name the cloud's models yet: signing in sends no copy anywhere by itself. */
+const CLOUD_CONFIG = `
+Next: add the cloud's models to prosebook.config.ts, which then sends them the copy they judge and translate:
+
+  import { cloudJudge, cloudTranslator } from 'prosebook/cloud';
+
+  judge: { models: [cloudJudge()] },
+  translate: { model: cloudTranslator() },`;
+
+/** Runs a command that talks to the cloud, a failure said in a line: none of them has a stack worth reading. */
+async function withCloud(task: () => Promise<number>): Promise<number> {
+  try {
+    return await task();
+  } catch (error) {
+    err(`prosebook: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+}
+
+const sayMe = ({ user, allowance }: Me) => {
+  const dollars = (micros: number) => `$${(micros / 1e6).toFixed(2)}`;
+  // Rounded down, so what's left is never said as more than it is.
+  const left = Math.floor(Math.max(0, allowance.limitMicros - allowance.usedMicros) / 10_000) * 10_000;
+  out(`prosebook: signed in to ${new URL(cloudUrl()).host} as ${user.name} (${user.email})`);
+  out(`  ${dollars(left)} left of this month's ${dollars(allowance.limitMicros)}, renewed on ${allowance.resetsAt.slice(0, 10)}`);
+};
+
+function runLogin(root: string, browser: boolean): Promise<number> {
+  return withCloud(async () => {
+    if (tokenFromEnv()) {
+      err('prosebook: PROSEBOOK_TOKEN is set, and is read over a login: unset it first');
+      return 1;
+    }
+    await signIn(({ code, url }) => {
+      out(`Open ${url}\nand check that it shows the code ${code}, then approve it. Waiting…`);
+      if (browser) openBrowser(url);
+    });
+    sayMe(await whoIsSignedIn());
+    const config = CONFIG_FILES.map((f) => join(root, f)).find((f) => existsSync(f));
+    if (config === undefined || !readFileSync(config, 'utf8').includes('prosebook/cloud')) out(CLOUD_CONFIG);
+    return 0;
+  });
+}
+
+function runLogout(): Promise<number> {
+  return withCloud(async () => {
+    try {
+      out((await signOut()) ? 'prosebook: signed out' : 'prosebook: nobody was signed in');
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      err(`warn  signed out on this machine, but the cloud still holds the session: ${why}`);
+    }
+    if (tokenFromEnv()) err('warn  PROSEBOOK_TOKEN is still set, and signs in until you unset it');
+    return 0;
+  });
+}
+
+const runWhoami = (): Promise<number> =>
+  withCloud(async () => {
+    sayMe(await whoIsSignedIn());
+    return 0;
+  });
+
+/** Opens `url` where there's a browser to see: over SSH and in CI it would open on a screen nobody is at. The address is printed either way. */
+function openBrowser(url: string): void {
+  if (process.env['SSH_CONNECTION'] || process.env['CI']) return;
+  const [command, ...args] =
+    process.platform === 'win32'
+      ? ['rundll32', 'url.dll,FileProtocolHandler', url]
+      : process.platform === 'darwin'
+        ? ['open', url]
+        : ['xdg-open', url];
+  const opener = spawn(command, args, { stdio: 'ignore', detached: true });
+  opener.on('error', () => undefined);
+  opener.unref();
 }
 
 main(process.argv.slice(2)).then(

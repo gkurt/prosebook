@@ -180,6 +180,7 @@ generated copy](API.md#voice-guidelines), held to the messages and their context
 - [**Without a catalog**](API.md#without-a-catalog): the text in the code held to the same rules, for an app that hasn't moved it into a catalog.
 - [**Tone**](API.md#tone): `extends: 'friendly'`, or `plain`, `professional`, `technical`, `playful`: a tone said in the writing guide, the translation prompt and to the judge, with the rules that go with it.
 - [**Judge**](API.md#judge): each entry held to the guidelines no rule can check by decision models, asking only of what changed, and passed by its author's approval where they're wrong.
+- [**Prosebook's cloud**](API.md#prosebooks-cloud): `prosebook login`, then a judge and a translator with no model key.
 - [**Native targets**](API.md#native-targets): Rust, Swift, Kotlin, Android resources and Apple string tables.
 - [**Pseudo-locale**](API.md#pseudo-locale): accented, padded text that shows what was missed.
 - [**Playground**](API.md#playground): the tools in a browser, over files in memory, as the homepage's demo runs them.

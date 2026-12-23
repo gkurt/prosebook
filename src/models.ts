@@ -1,6 +1,7 @@
 /**
- * What `prosebook/ai` and `prosebook/prose` share: how a language model is asked to judge, the answer it
- * gives back, and a request's cost from its tokens. Neither imports the tools, so nothing here may.
+ * What `prosebook/ai`, `prosebook/prose` and `prosebook/cloud` share: how a language model is asked to judge, the
+ * answer it gives back, a request's cost from its tokens, and the wait before asking again. None imports the
+ * tools, so nothing here may.
  */
 import type { JudgeResponse } from './tools/judge.ts';
 
@@ -71,3 +72,24 @@ export const usageOf = (inputTokens: number | undefined, outputTokens: number | 
   ...(inputTokens !== undefined && { inputTokens }),
   ...(outputTokens !== undefined && { outputTokens }),
 });
+
+/** Milliseconds before asking again: what `Retry-After` says, else 1, 2, 4… seconds. */
+export function retryAfter(response: Response, attempt: number): number {
+  const seconds = Number(response.headers.get('retry-after'));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 1000 * 2 ** attempt;
+}
+
+export function wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+  });
+}
