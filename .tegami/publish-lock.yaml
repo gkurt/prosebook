@@ -1,44 +1,48 @@
 core:changelogs:
-  - content: "---\npackages:\n  prosebook:\n    type: minor\n---\n\n### `voice/performing`, a guideline against copy written for effect\n\nThe judge finds slogans, punchlines and clipped fragments, such as `Off frontier models, fast.`, and `check` fails on them. The guide tells an agent to rewrite the line from the plain fact and leaves approving it to a person. Entries already judged are asked again, since the guidelines changed. The `playful` preset turns it off.\n"
-    filename: performing.md
+  - content: "---\npackages:\n  prosebook:\n    type: minor\n---\n\n### `prosebook login` and `prosebook/cloud`: a judge and a translator with no model key\n\n`prosebook login` signs in through the browser, and `cloudJudge()` and `cloudTranslator()` in the config ask Prosebook's cloud, with $1 of requests free each month. `prosebook whoami` says what's left, and `prosebook logout` signs out. `PROSEBOOK_TOKEN` signs in where no browser can.\n"
+    filename: cloud.md
+    v: 0.0.0
+  - content: "---\npackages:\n  prosebook:\n    type: patch\n---\n\n### `check` and `scan` run in about half the time on a large catalog\n"
+    filename: faster-check.md
     v: 0.0.0
 core:packages:
   - changelogIds:
-      - performing.md
+      - cloud.md
+      - faster-check.md
     id: npm:prosebook
     updated: true
   - id: npm:site
     updated: false
-  - id: npm:example-rspack
-    updated: false
-  - id: npm:example-vue
+  - id: npm:example-preact
     updated: false
   - id: npm:example-next
     updated: false
-  - id: npm:example-bun
+  - id: npm:example-vue
     updated: false
-  - id: npm:example-svelte
-    updated: false
-  - id: npm:example-tanstack-start
+  - id: npm:example-rspack
     updated: false
   - id: npm:example-node
     updated: false
   - id: npm:example-solid
     updated: false
-  - id: npm:example-preact
+  - id: npm:example-tanstack-start
     updated: false
   - id: npm:example-vite
+    updated: false
+  - id: npm:example-svelte
+    updated: false
+  - id: npm:example-bun
     updated: false
 npm:packages:
   - id: npm:prosebook
   - id: npm:site
-  - id: npm:example-rspack
-  - id: npm:example-vue
+  - id: npm:example-preact
   - id: npm:example-next
-  - id: npm:example-bun
-  - id: npm:example-svelte
-  - id: npm:example-tanstack-start
+  - id: npm:example-vue
+  - id: npm:example-rspack
   - id: npm:example-node
   - id: npm:example-solid
-  - id: npm:example-preact
+  - id: npm:example-tanstack-start
   - id: npm:example-vite
+  - id: npm:example-svelte
+  - id: npm:example-bun
