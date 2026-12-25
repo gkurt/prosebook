@@ -256,11 +256,20 @@ export function testPatterns(messages: Message[], source: string, locales: reado
  * `localhost isn't a public address.` is `{host} isn't a public address.`.
  */
 export function says(text: string, pattern: TestPattern): boolean {
+  return saying(text)?.(pattern) ?? false;
+}
+
+/** `says` of one literal: what the literal alone decides is read once, then each message is asked. None where no message can be said. */
+function saying(text: string): ((pattern: TestPattern) => boolean) | undefined {
   const letters = lettersIn(text);
-  if (letters === 0 || pattern.letters * 2 < letters || !/\S\s+\S/.test(text.trim())) return false;
-  if (pattern.filled && pattern.words < PHRASE_WORDS) return false;
-  if (looksLikeCode(text) && !(pattern.plain && pattern.letters === letters)) return false;
-  return pattern.regex.test(text);
+  if (letters === 0 || !/\S\s+\S/.test(text.trim())) return undefined;
+  const code = looksLikeCode(text);
+  return (pattern) => {
+    if (pattern.letters * 2 < letters) return false;
+    if (pattern.filled && pattern.words < PHRASE_WORDS) return false;
+    if (code && !(pattern.plain && pattern.letters === letters)) return false;
+    return pattern.regex.test(text);
+  };
 }
 
 export interface TestText {
@@ -302,11 +311,9 @@ export function testText(file: string, code: string, patterns: TestPattern[], so
   const binding = copyBinding(code);
   return expectedLiterals(file, code).flatMap((literal): TestText[] => {
     const text = literal.text.trim();
-    const hits = [
-      ...new Map(
-        patterns.filter((p) => says(text, p)).map(({ key, locale, plain }) => [`${key} ${locale}`, { key, locale, plain }]),
-      ).values(),
-    ];
+    const said = saying(text);
+    if (said === undefined) return [];
+    const hits = [...new Map(patterns.filter(said).map(({ key, locale, plain }) => [`${key} ${locale}`, { key, locale, plain }])).values()];
     if (hits.length === 0) return [];
     // A message saying it word for word decides between those that say it through a placeholder.
     const exact = hits.filter((h) => h.plain);

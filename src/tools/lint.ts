@@ -475,10 +475,13 @@ const RANGE = /(?<=\d[\p{L}.]*)\s[–-]\s(?=(?:\p{L}+\.?\s)?\d)/u;
 
 const OFF_SCREEN = new Set(['aria']);
 
+// One for every call, as making one takes most of the time of a name, and the judge asks for each entry's.
+let languages: Intl.DisplayNames | undefined;
+
 /** A locale's language in English words: `pl` is Polish. */
 export function languageName(locale: string): string {
   try {
-    return new Intl.DisplayNames(['en'], { type: 'language' }).of(locale) ?? locale;
+    return (languages ??= new Intl.DisplayNames(['en'], { type: 'language' })).of(locale) ?? locale;
   } catch {
     return locale;
   }
