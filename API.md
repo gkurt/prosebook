@@ -711,7 +711,7 @@ other's and `generate --check` passes on both.
 
 #### Voice guidelines
 
-The guide also lists eight guidelines against the habits an agent shows when writing copy from the code:
+The guide also lists nine guidelines against the habits an agent shows when writing copy from the code:
 
 | Rule                       | Guideline                                                                                    |
 | -------------------------- | -------------------------------------------------------------------------------------------- |
@@ -723,6 +723,7 @@ The guide also lists eight guidelines against the habits an agent shows when wri
 | `voice/phrases`            | A phrase where a phrase does: `Saved`, not `Your changes have been saved.`                   |
 | `voice/state-consequence`  | A condition is a clause: `When worktrees are enabled, a session…`, not `Enabled, a session…` |
 | `voice/performing`         | A line says the plain fact, never a slogan: not `Off frontier models, fast.`                 |
+| `voice/development-status` | Copy never reports on the work: `Windows isn't supported`, not "not tested on Windows yet"   |
 
 A judge's `voice/performing` finding is an error, so `check` fails on it. The guide tells an agent to rewrite the line, and
 leaves `approve` to a person.
@@ -731,7 +732,7 @@ They're guidelines, not checks. Each is about meaning, which a word list would f
 model can judge, with [`prosebook judge`](#judge). A switch's state is one example `voice/own-words` gives: `Enabled` or
 `Disabled`, never a phrase for what the switch does, such as `Starts work`.
 
-Seven habits are found reliably by a pattern, so the `voice` plugin checks them too, as warnings under `recommended` and errors
+Eight habits are found reliably by a pattern, so the `voice` plugin checks them too, as warnings under `recommended` and errors
 under `strict`:
 
 | Rule                     | Finds                                                                                            |
@@ -743,6 +744,7 @@ under `strict`:
 | `voice/figurative-verbs` | `comes`, `says` and `asks for`: a schedule `runs`, a setting `sets`, a tool `requests`           |
 | `voice/fronted-modifier` | A sentence opening with a modifier and a comma: `Enabled, a session…`, `Opened from the Finder,` |
 | `voice/tagline`          | A noun and a participle after a comma: `Slop, named`, `Every word in your app, written well.`    |
+| `voice/unfinished-work`  | A remark on the work: "hasn't been tested", "not yet implemented", "untested", `TODO: …`         |
 
 `There is` and `is there` point at no place, and pass, as do words in double quotes, which a message mentions rather than
 uses. `Region: {region}`, a list after a colon (two items or more of three words at most, or five or more of six), and
@@ -761,8 +763,12 @@ and the verb's object.
 states, `Saved, synced`, and a clause after the comma, `Saved, but not published`, pass, and so does any entry on the
 `status`, `aria`, `label` or `choice` surface, where `Wi-Fi, connected` or `Email, required` reads right.
 
-Each entry's `context` is held to `voice/pointing`, `voice/of-its-own`, `voice/semicolons` and `voice/figurative-verbs` too,
-since the next writer copies the words of a context into the copy:
+`voice/unfinished-work` passes the `status` surface, where `Not tested yet` is the state of the reader's own connection, and
+leaves `verified` and `supported` to `voice/development-status`, as `Email not verified yet` reads right. The docs are held to
+the rule too.
+
+Each entry's `context` is held to `voice/pointing`, `voice/of-its-own`, `voice/semicolons`, `voice/figurative-verbs` and
+`voice/unfinished-work` too, since the next writer copies the words of a context into the copy:
 
 ```text
 warn  copy/catalog/cart.yaml:72:1 cart.saved: [voice/pointing] in the context, "it" points at a thing in place of naming the thing: …

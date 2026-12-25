@@ -148,10 +148,10 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   so a dev server reloading it gets the edit; the modules it imports stay as first loaded.
   `voice.ts`: `VOICE`, the built-in `voice` plugin against the habits of generated copy, on only for an
   English source. It holds guidelines the judge weighs, and checks for the habits a pattern finds reliably (`pointing`,
-  `of-its-own`, `semicolons`, `colon-clause`, `figurative-verbs`, `fronted-modifier`, `tagline`), all but `colon-clause`,
-  `fronted-modifier` and `tagline` read in the context too (`context: true`), and off in the docs (`DOCS_OFF`, `config.ts`). The tones, kinds and surfaces in
+  `of-its-own`, `semicolons`, `colon-clause`, `figurative-verbs`, `fronted-modifier`, `tagline`, `unfinished-work`), all but `colon-clause`,
+  `fronted-modifier` and `tagline` read in the context too (`context: true`), and those but `unfinished-work` off in the docs (`DOCS_OFF`, `config.ts`). The tones, kinds and surfaces in
   `presets.ts` and the guide's own sentences keep to these rules, as agents copy them, and so do the repo's docs and the
-  tools' own messages, which `bun run docs` and `bun run copy` hold to them with `--strict`. `pointing` passes what double
+  tools' own messages, which `bun run docs` and `bun run copy` hold to them with `--strict`. `pointing` and `unfinished-work` pass what double
   quotes hold (`QUOTED`), a word mentioned, and `colon-clause` a list (`isList`), its items' brackets left out.
   `presets.ts`: kinds, surfaces, the strict preset's word lists, and `PRESETS`, what the config's
   `extends` names: each a `Preset`, a tone (`doc`, `formality`, `examples`, the same six moments in every

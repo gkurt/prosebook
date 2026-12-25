@@ -6,9 +6,10 @@
  * Most are guidelines, matters of meaning a word list would flag in sound copy as often as it caught,
  * which a judge weighs (`judge.ts`). The rest are checks, each a pattern found reliably enough to flag
  * every time: words that point at a thing in place of naming the thing, semicolons, a colon before a
- * clause, verbs that give a thing a voice or legs, a modifier opening a sentence, and a participle tagged
- * onto a noun after a comma. The pointing words, the semicolons and the
- * verbs are checked in each entry's `context` too, as a writer copies the context's words into the copy.
+ * clause, verbs that give a thing a voice or legs, a modifier opening a sentence, a participle tagged
+ * onto a noun after a comma, and a remark that the work isn't tested or built. The pointing words, the
+ * semicolons, the verbs and the remarks are checked in each entry's `context` too, as a writer copies the
+ * context's words into the copy.
  */
 import { phrase, type CheckRule, type Plugin, type Report, type RuleContext } from './lint.ts';
 import { asWritten, HOLE } from './places.ts';
@@ -253,6 +254,42 @@ const tagline: CheckRule = {
   },
 };
 
+/**
+ * A remark on the work, not the product: `has not been tested`, `not tested on Windows yet`, `not yet implemented`,
+ * `yet to be tested`, `untested`, `TODO: …`. `Not tested` alone is a result, so `not` takes a `yet` or a `been`.
+ * `verified` and `supported` are left to the judge, as `Email not verified yet` is the reader's own state.
+ */
+const WORK = String.raw`(?:tested|implemented)`;
+const NOT = String.raw`(?:not|never|\p{L}+n['’]t)`;
+const UNFINISHED = new RegExp(
+  String.raw`(?<![\p{L}\p{N}'’-])(?:${[
+    String.raw`${NOT}\s+(?:yet\s+been|been|yet)\s+(?:\p{L}+ly\s+)?${WORK}(?:\s+yet)?`,
+    String.raw`${NOT}\s+(?:\p{L}+ly\s+)?${WORK}(?:\s+${FRONT_WORD}){0,4}?\s+yet`,
+    String.raw`yet\s+to\s+be\s+(?:\p{L}+ly\s+)?${WORK}`,
+    'untested',
+    'unimplemented',
+  ].join('|')})(?![\p{L}\p{N}'’-])`,
+  'iu',
+);
+
+/** A developer's note, in capitals and with a colon, as a to-do app says `Todo` and `To do`. */
+const NOTE = /(?<![\p{L}\p{N}])(?:TODO|FIXME)(?=:\s+\S)/u;
+
+const unfinishedWork: CheckRule = {
+  description: 'Copy never remarks on the work behind the product: no `not tested yet`, `not yet implemented`, `untested` or `TODO:`.',
+  recommended: 'warn',
+  context: true,
+  check: (context) => {
+    // A status is the state of the reader's own thing: `Not tested yet` beside a connection.
+    if (context.message.surface === 'status') return [];
+    const variants = context.text.variants.map((v) => v.replace(QUOTED, ' '));
+    const match = variants.map((v) => (UNFINISHED.exec(v) ?? NOTE.exec(v))?.[0]).find((m) => m !== undefined);
+    if (match === undefined) return [];
+    const message = `"${asWritten(match, context)}" remarks on the work, not the product: leave the remark out, or write the limit the reader meets, as "Windows isn't supported"`;
+    return [{ message, match }];
+  },
+};
+
 export const VOICE: Plugin = {
   name: 'voice',
   rules: {
@@ -303,6 +340,12 @@ export const VOICE: Plugin = {
       description:
         'A condition and the consequence make a whole sentence, the condition a clause naming the thing: `When worktrees are enabled, each session works in a worktree`, or `Each session works in a worktree when worktrees are enabled`. A bare state, a comma and the consequence breaks the guideline, whatever words the state is: `Enabled, a session works in a worktree`, `Offline, the app queues each change`, `Outside a repository, sessions share the configuration folder`. A time or a place that reads whole, such as `On the server, each request gets a separate copy`, is no state.',
     },
+    // The habit of an agent reporting on the task inside the copy. `unfinished-work` finds the common wordings.
+    'development-status': {
+      type: 'guideline',
+      description:
+        'Copy describes the product as the product works for the reader, never the work behind the product: what was tested, checked, built or left for later. Leave such a remark out, or write the limit the reader meets as a fact: `Windows isn’t supported`, not `This has not been tested on Windows yet`. `Exports up to 1,000 rows`, not `For now, only small exports are handled`. The state of the reader’s own thing, such as `Connection not tested yet` or `Email not verified`, and a feature or a beta the product announces, such as `Coming soon`, keep to the guideline.',
+    },
     pointing,
     'of-its-own': ofItsOwn,
     semicolons,
@@ -310,5 +353,6 @@ export const VOICE: Plugin = {
     'figurative-verbs': figurativeVerbs,
     'fronted-modifier': frontedModifier,
     tagline,
+    'unfinished-work': unfinishedWork,
   },
 };

@@ -236,6 +236,43 @@ describe('voice', () => {
     ]);
   });
 
+  test('unfinished-work: a remark on the work behind the product', () => {
+    holds(
+      'unfinished-work',
+      [
+        { text: 'This export has not been tested yet.' },
+        { text: 'Not tested yet' },
+        { text: 'Sync is not yet tested.' },
+        { text: "Large files haven't been fully tested." },
+        { text: 'Imports haven’t been tested on Windows.' },
+        { text: 'Not tested on Windows yet.' },
+        { text: 'Dark mode is not implemented yet.' },
+        { text: 'Offline mode has yet to be implemented.' },
+        { text: 'This path is untested.' },
+        { text: 'TODO: write the empty state' },
+        { text: 'Exports from {app} have not been tested.' },
+        { text: 'Saved', context: 'A toast after the form is saved. Not tested yet with long names.' },
+      ],
+      [
+        // The state of the reader's own thing.
+        { text: 'Not tested yet', kind: 'state', surface: 'status' },
+        { text: 'Email not verified yet' },
+        // A result, a condition and a plain limit.
+        { text: 'Not tested' },
+        { text: 'If the connection is not tested, the sync waits.' },
+        { text: "Windows isn't supported." },
+        { text: 'Tested on every release' },
+        { text: 'No runs yet' },
+        { text: 'Coming soon' },
+        { text: 'Todo: {count}' },
+        { text: 'Write the limit, not "has not been tested yet".' },
+      ],
+    );
+    expect(found('unfinished-work', [{ text: 'This has not been tested yet.' }])[0]).toEqual([
+      '"not been tested yet" remarks on the work, not the product: leave the remark out, or write the limit the reader meets, as "Windows isn\'t supported"',
+    ]);
+  });
+
   test('a context is held to the rules against pointing, semicolons and figurative verbs, and not to the rest', () => {
     const context = (text: string) => found('pointing', [{ text: 'Saved', context: text }])[0];
     expect(context('A toast after the form is saved; it closes after a few seconds.')).toEqual([
@@ -273,7 +310,15 @@ describe('voice', () => {
 
   test('the checked rules are warnings in recommended, errors in strict, off in the docs, and off with voice/*', () => {
     const config = fixture({}, { lint: { extends: 'strict' } });
-    for (const rule of ['pointing', 'of-its-own', 'semicolons', 'colon-clause', 'figurative-verbs', 'fronted-modifier']) {
+    for (const rule of [
+      'pointing',
+      'of-its-own',
+      'semicolons',
+      'colon-clause',
+      'figurative-verbs',
+      'fronted-modifier',
+      'unfinished-work',
+    ]) {
       expect(fixture({}).lint.rules[`voice/${rule}`]?.severity).toBe('warn');
       expect(config.lint.rules[`voice/${rule}`]?.severity).toBe('error');
       expect(fixture({}, { lint: { rules: { 'voice/*': 'off' } } }).lint.rules[`voice/${rule}`]?.severity).toBe('off');
@@ -286,5 +331,7 @@ describe('voice', () => {
       'voice/semicolons': 'off',
       'voice/figurative-verbs': 'off',
     });
+    // An agent leaves these remarks in a README as often as in the copy.
+    expect(Object.keys(config.lint.docs)).not.toContain('voice/unfinished-work');
   });
 });

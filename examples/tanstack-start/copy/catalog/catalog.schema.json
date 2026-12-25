@@ -194,13 +194,15 @@
             "voice/phrases",
             "voice/performing",
             "voice/state-consequence",
+            "voice/development-status",
             "voice/pointing",
             "voice/of-its-own",
             "voice/semicolons",
             "voice/colon-clause",
             "voice/figurative-verbs",
             "voice/fronted-modifier",
-            "voice/tagline"
+            "voice/tagline",
+            "voice/unfinished-work"
           ]
         },
         "additionalProperties": {
