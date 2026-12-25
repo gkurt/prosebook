@@ -38,8 +38,9 @@ const { t } = useCopy();
 
 ## Quick start
 
-To see what prosebook makes of a codebase before setting anything up, run `npx prosebook lint` in it. With no config and no
-catalog, it lints the [text in the code](API.md#without-a-catalog) under the strict rules, and writes nothing.
+To see what prosebook finds in a codebase before setting anything up, run `npx prosebook lint` in the codebase. When the
+codebase has no config and no catalog, the command lints the [text in the code](API.md#without-a-catalog) under the strict
+rules, and writes nothing.
 
 ```bash
 bun add prosebook
@@ -175,11 +176,12 @@ generated copy](API.md#voice-guidelines), held to the messages and their context
 - [**In tests**](API.md#in-tests): `copy.t('cart.checkout')` and `copy.match('cart.items')` from `prosebook/test` find the page's text by key, and `scan --fix` rewrites tests that say it.
 - [**GitHub action**](API.md#github-action): `uses: gkurt/prosebook@main` checks the copy on a pull request, shows the findings in code scanning and posts the diff.
 - [**Translate**](API.md#translating-with-a-model): `prosebook translate` asks a model for what a locale is missing, and writes only what holds.
-- [**Locale in the URL**](API.md#locale-in-the-url): `localeRoutes` reads `/de/cart`, writes a page's URL in another locale, lists `hreflang` alternates and says where to redirect.
+- [**Locale in the URL**](API.md#locale-in-the-url): `localeRoutes` reads `/de/cart`, writes a page's URL in another locale, lists `hreflang` alternates and gives the address to redirect to.
 - [**Docs**](API.md#docs): `lint --docs` holds the README and the guides to the same rules and guidelines as the copy.
 - [**Without a catalog**](API.md#without-a-catalog): the text in the code held to the same rules, for an app that hasn't moved it into a catalog.
 - [**Tone**](API.md#tone): `extends: 'friendly'`, or `plain`, `professional`, `technical`, `playful`: a tone said in the writing guide, the translation prompt and to the judge, with the rules that go with it.
 - [**Judge**](API.md#judge): each entry held to the guidelines no rule can check by decision models, asking only of what changed, and passed by its author's approval where they're wrong.
+- [**Your own AI plan**](API.md#your-own-ai-plan): `claudeJudge()` or `codexJudge()`, and a translator beside each, on your Claude or ChatGPT plan with no API key.
 - [**Prosebook's cloud**](API.md#prosebooks-cloud): `prosebook login`, then a judge and a translator with no model key.
 - [**Native targets**](API.md#native-targets): Rust, Swift, Kotlin, Android resources and Apple string tables.
 - [**Pseudo-locale**](API.md#pseudo-locale): accented, padded text that shows what was missed.

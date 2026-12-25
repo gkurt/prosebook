@@ -222,6 +222,13 @@
         "default": "./dist/prose.js"
       }
     },
+    "./subscription": {
+      "prosebook@dev": "./src/subscription.ts",
+      "import": {
+        "types": "./dist/subscription.d.ts",
+        "default": "./dist/subscription.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -237,8 +244,9 @@
     "cli": "bun --conditions=prosebook@dev src/cli.ts",
     "docs": "bun --conditions=prosebook@dev src/cli.ts lint --docs --strict",
     "copy": "bun --conditions=prosebook@dev src/cli.ts lint --strict",
-    "docs:judge": "bun scripts/judge.mts . --docs",
-    "judge": "bun scripts/judge.mts site && bun scripts/judge.mts examples/vite",
+    "docs:judge": "bun --conditions=prosebook@dev src/cli.ts judge --docs",
+    "judge": "bun run cli judge --root site && bun run cli judge --root examples/vite",
+    "judge:check": "bun run cli judge --check --docs && bun run cli judge --check --root site && bun run cli judge --check --root examples/vite",
     "example": "tsdown && bun run --cwd examples/vite dev",
     "examples:generate": "tsdown && bun run --filter 'example-*' --filter site generate",
     "examples:smoke": "bun scripts/smoke.mts",
@@ -258,8 +266,6 @@
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@ai-sdk/anthropic": "^4.0.99",
-    "@ai-sdk/typesafe-ai": "^3.0.35",
     "@happy-dom/global-registrator": "^21.0.4",
     "@rspack/core": "^2.3.1",
     "@types/bun": "^1.4.4",

@@ -16,7 +16,7 @@ import {
   type ProviderMetadata,
 } from 'ai';
 
-import { judgeInstructions, judgeSchema, priced, readJudgeOutput, usageOf, type JudgeOutput, type Price } from './models.ts';
+import { judgeInstructions, judgePrompt, judgeSchema, priced, readJudgeOutput, usageOf, type JudgeOutput, type Price } from './models.ts';
 import type { Judge } from './tools/judge.ts';
 import type { Translator } from './tools/translate.ts';
 
@@ -91,13 +91,13 @@ export function languageJudge(model: LanguageModel, options: LanguageJudgeOption
     id: id ?? idOf(model),
     ...(ask !== undefined && { ask }),
     ...(threshold !== undefined && { threshold }),
-    async judge({ state, questions, signal }) {
+    async judge({ state, questions, guidelines, signal }) {
       const ids = Object.keys(questions);
       const schema = jsonSchema<JudgeOutput>(judgeSchema(ids, suggest));
       const result = await generateText({
         model,
         system: judgeInstructions(suggest),
-        prompt: JSON.stringify({ entry: state, questions }, null, 2),
+        prompt: judgePrompt({ state, guidelines }),
         output: Output.object({ schema }),
         ...(maxRetries !== undefined && { maxRetries }),
         ...(providerOptions !== undefined && { providerOptions }),

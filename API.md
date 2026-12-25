@@ -114,8 +114,8 @@ function Cart({ count }: { count: number }) {
 }
 ```
 
-- Generates as Metro reads its config, and again on every edit while the dev server runs; the app shows the new text without
-  reloading, in the locale and state it was in. Metro reads the same config to bundle as to serve, so `metro build` and
+- Generates as Metro reads the config, and again on every edit while the dev server runs; the app shows the new text without
+  reloading, in the same locale and state. Metro reads the same config to bundle as to serve, so `metro build` and
   `expo export` generate too.
 - A production bundle ships only the messages the code reads and leaves the pseudo-locale out; a read whose key it can't see
   fails it, as `prune` says, while the dev server still starts.
@@ -123,7 +123,8 @@ function Cart({ count }: { count: number }) {
   function, and returns a promise, which Metro waits for. Not `split`, and no [inspector](#inspector).
 - prosebook is ESM: `require('prosebook/metro')` needs Node 20.19 or later.
 - React Native renders text only inside `<Text>`: read with `t`, or put prosebook's `<Text>` inside React Native's. Hermes
-  implements part of `Intl`: a placeholder whose format it lacks shows as `{name}`, and `onError` says why.
+  implements part of `Intl`: a placeholder in a format that Hermes lacks shows as
+  `{name}`, and `onError` gets the reason.
 
 ### Bun
 
@@ -194,15 +195,15 @@ import { rich, t } from '../copy.ts'; // export const { t, rich } = createCopy(c
 Each of `prosebook()` (Vite), `withProsebook(config, options)`, `new ProsebookPlugin()` (webpack), `prosebook()` (Bun) and
 `prosebook()` (Astro) takes, and `withProsebook()` (Metro) the first four:
 
-| Option       | Default    |                                                                                                              |
-| ------------ | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| `config`     |            | The config, inline. Without it, `prosebook.config.*` at `root` is read.                                      |
-| `root`       | the app's  | The folder the config is found in and its paths resolve from.                                                |
-| `prune`      | `'strict'` | Ship only the messages the code reads. `'loose'` skips the [unseen read](#pruning) check, `false` ships all. |
-| `keep`       | `[]`       | Keys a build always keeps, exactly or as `prefix.*`.                                                         |
-| `serverOnly` | `[]`       | Keys only a server reads, exactly or as `prefix.*`: the browser gets [none of them](#pruning). Not Metro.    |
-| `split`      | `false`    | [Split](#splitting) each locale by key.                                                                      |
-| `inspect`    | `true`     | The [inspector](#inspector), in dev, with deictic, and its [shortcut](#inspector).                           |
+| Option       | Default    |                                                                                                                                 |
+| ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `config`     |            | The config, inline. When `config` is unset, `prosebook.config.*` at `root` is read.                                             |
+| `root`       | the app's  | The folder the config is found in and its paths resolve from.                                                                   |
+| `prune`      | `'strict'` | Ship only the messages the code reads. `'loose'` skips the [unseen read](#pruning) check, `false` ships all.                    |
+| `keep`       | `[]`       | Keys a build always keeps, exactly or as `prefix.*`.                                                                            |
+| `serverOnly` | `[]`       | Keys that only a server reads, exactly or as `prefix.*`, [left out of the browser's build](#pruning). Metro has no such option. |
+| `split`      | `false`    | [Split](#splitting) each locale by key.                                                                                         |
+| `inspect`    | `true`     | The [inspector](#inspector), in dev, with deictic, and its [shortcut](#inspector).                                              |
 
 In dev, an edit to `prosebook.config.*` restarts Vite's and Astro's server. Next, webpack, Metro, Bun and `generate --watch`
 regenerate with
@@ -476,8 +477,8 @@ const copy = useCopy();
 
 - Reads are reactive: markup, `$derived` and effects that read a message run again on a locale switch.
 - Tags render through snippets, given to `<Text>` by name or to `setCopy` for every message.
-- `Text` ships as a `.svelte` file, so it needs Svelte 5 and its Vite plugin (or SvelteKit). `svelte-check` runs on TypeScript 6
-  for now.
+- `Text` ships as a `.svelte` file, so an app needs Svelte 5 and the Svelte Vite plugin (or SvelteKit). `svelte-check` runs
+  on TypeScript 6 for now.
 
 ### Solid
 
@@ -557,7 +558,7 @@ export default async function Page() {
 }
 ```
 
-Its `rich` returns one node, each element in it keyed, as `useCopy()`'s does.
+`rich` on a server copy returns one node with each element keyed, as `rich` from `useCopy()` does.
 
 **Hydration.** A server-rendered page must hydrate in the same locale, so the browser's copy waits too. Create the copy above
 a `<Suspense>` and wait for it below, since a component that suspends before it mounts loses its state:
@@ -578,10 +579,10 @@ function Ready({ copy, children }: { copy: Copy; children: ReactNode }) {
 }
 ```
 
-**Time zones.** A date shows in the environment's zone, and a server's is rarely its reader's: `{when, date}` at 23:30 UTC is
+**Time zones.** A date shows in the environment's zone, and a server's zone is rarely the reader's: `{when, date}` at 23:30 UTC is
 tomorrow in Tokyo, and the page hydrates as another day. Give both copies the same `timeZone`: the reader's, kept in a cookie
-the browser sets from `Intl.DateTimeFormat().resolvedOptions().timeZone`, or `'UTC'`. `createServerCopy` asks for its options
-per request when they are a function:
+the browser sets from `Intl.DateTimeFormat().resolvedOptions().timeZone`, or `'UTC'`. `createServerCopy` also takes a function
+that returns the options, and calls the function per request:
 
 ```ts
 export const serverCopy = createServerCopy(catalog, locale, async () => ({
@@ -652,8 +653,8 @@ warn  e2e/cart.spec.ts:5:31 test says "3 items", the text of cart.items: read co
   read.
 - A literal two messages say is reported with both, and not rewritten. A file with a `copy` of its own gets `copy.t` for a
   message with no placeholders, and is told to read `prosebook/test` for the rest.
-- `prosebook check` warns of them too, `scan --strict` fails on them, and [`prosebook diff`](#diff) names the tests still saying
-  the text a change rewrote.
+- `prosebook check` also warns of these literals, `scan --strict` fails on them, and [`prosebook diff`](#diff) lists the
+  tests that still hold the text a change rewrote.
 
 ## The catalog
 
@@ -670,8 +671,9 @@ cart.checkout:
 cart.title: Cart # the shorthand, with `require: []`
 ```
 
-`generate` writes `catalog.schema.json` beside the catalog and starts each file with the line naming it, so an editor completes
-and explains every field. `generate --check` fails on a file without it; a file naming a schema of its own keeps it.
+`generate` writes `catalog.schema.json` beside the catalog and starts each file with the line naming the schema, so an editor
+completes and explains every field. `generate --check` fails on a file without that line. A file that names another schema
+keeps the line as written.
 
 ### Fields
 
@@ -683,7 +685,7 @@ and explains every field. `generate --check` fails on a file without it; a file 
 | `kind`     | `name`, `action`, `description` or `state`. The lint holds each to its budget.                                                                 |
 | `surface`  | Where it sits: `label`, `heading`, `tooltip`, `error`, `empty`, `hint`, …                                                                      |
 | `closed`   | Selects that take only the arms they name: `closed: [mode]` types `mode` as `'dark' \| 'light'`.                                               |
-| `min`      | The least a plural's count can be: `min: { sites: 2 }` asks no `one` of English, but still of Russian.                                         |
+| `min`      | The least a plural's count can be: with `min: { sites: 2 }`, English needs no `one`, and Russian still does.                                   |
 | `fragment` | `true` where it completes something beside it, so sentence rules don't apply.                                                                  |
 | `allow`    | Lint rules the entry is exempt from, each with the reason.                                                                                     |
 | `comment`  | A change asked of whoever edits the entry next. A warning until made and deleted.                                                              |
@@ -702,8 +704,8 @@ rules with no check. Point your agent at it:
 Before writing or changing UI copy, read copy/catalog/WRITING.md.
 ```
 
-Claude Code reads it with `@copy/catalog/WRITING.md` in CLAUDE.md. Set `guide` to write it elsewhere, `guide: false` for none. A
-checked rule is in it when it says `guide: true`.
+Claude Code reads the guide with `@copy/catalog/WRITING.md` in CLAUDE.md. Set `guide` to write the guide to another path, or
+`guide: false` for no guide. The guide lists a checked rule only when the rule sets `guide: true`.
 
 Each format's samples are written as the runtime's `Intl` writes them, which differs between Bun and Node and between ICU
 versions. A guide whose samples differ only that way, its formats unchanged, is kept as it is, so neither runtime rewrites the
@@ -713,17 +715,17 @@ other's and `generate --check` passes on both.
 
 The guide also lists nine guidelines against the habits an agent shows when writing copy from the code:
 
-| Rule                       | Guideline                                                                                    |
-| -------------------------- | -------------------------------------------------------------------------------------------- |
-| `voice/field-names`        | A label over a value is a noun: `Reporter`, not `Reported by`                                |
-| `voice/own-words`          | The product's noun and verb, the word a reader searches for: a schedule runs, not comes      |
-| `voice/no-instructions`    | A control names what the control does: `Replay`, not `Click this if you want to replay`      |
-| `voice/placeholder-values` | Every value a placeholder holds reads right: `{team}'s usage` turns into `Sales's usage`     |
-| `voice/familiar-context`   | Copy names the thing, never points at the thing: `The workflow's name`, not `Its name`       |
-| `voice/phrases`            | A phrase where a phrase does: `Saved`, not `Your changes have been saved.`                   |
-| `voice/state-consequence`  | A condition is a clause: `When worktrees are enabled, a session…`, not `Enabled, a session…` |
-| `voice/performing`         | A line says the plain fact, never a slogan: not `Off frontier models, fast.`                 |
-| `voice/development-status` | Copy never reports on the work: `Windows isn't supported`, not "not tested on Windows yet"   |
+| Rule                       | Guideline                                                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `voice/field-names`        | The label over a value should name the field as a noun: `Reporter` instead of `Reported by`                    |
+| `voice/own-words`          | Use the product's own words. A schedule runs instead of coming                                                 |
+| `voice/no-instructions`    | The text on a control should say what the control does: `Replay` instead of `Click this if you want to replay` |
+| `voice/placeholder-values` | A message should read correctly with every value: `{team}'s usage` can turn into `Sales's usage`               |
+| `voice/familiar-context`   | Use `it` only for a thing the message names, and avoid `its`: `The workflow's name` instead of `Its name`      |
+| `voice/phrases`            | A status, a detail, a toast or a label should be a phrase: `Saved` instead of `Your changes have been saved.`  |
+| `voice/state-consequence`  | Write a condition as a clause: `When worktrees are enabled, a session…` instead of `Enabled, a session…`       |
+| `voice/performing`         | Don't write like an ad. Write the plain fact instead of a slogan or a claim the reader can't check             |
+| `voice/development-status` | Don't mention the work behind the product: `Windows isn't supported` instead of "not tested on Windows yet"    |
 
 A judge's `voice/performing` finding is an error, so `check` fails on it. The guide tells an agent to rewrite the line, and
 leaves `approve` to a person.
@@ -733,18 +735,18 @@ model can judge, with [`prosebook judge`](#judge). A switch's state is one examp
 `Disabled`, never a phrase for what the switch does, such as `Starts work`.
 
 Eight habits are found reliably by a pattern, so the `voice` plugin checks them too, as warnings under `recommended` and errors
-under `strict`:
+under `strict`. `voice/pointing` stays a warning, as an `its` right after the name reads well:
 
 | Rule                     | Finds                                                                                            |
 | ------------------------ | ------------------------------------------------------------------------------------------------ |
-| `voice/pointing`         | `it`, `its`, `they`, `their`, `them`, and `there` for a place: `The agent has no files there`    |
+| `voice/pointing`         | `its`, `their`, and `there` for a place: `The agent has no files there`                          |
 | `voice/of-its-own`       | `of its own`, `of their own`, `of {name}'s own`: `a folder of its own` is `a separate folder`    |
 | `voice/semicolons`       | Two facts joined with a semicolon, which make two sentences                                      |
 | `voice/colon-clause`     | A lowercase clause after a colon in a `description`, a `state` or the docs, a cause excepted     |
 | `voice/figurative-verbs` | `comes`, `says` and `asks for`: a schedule `runs`, a setting `sets`, a tool `requests`           |
 | `voice/fronted-modifier` | A sentence opening with a modifier and a comma: `Enabled, a session…`, `Opened from the Finder,` |
 | `voice/tagline`          | A noun and a participle after a comma: `Slop, named`, `Every word in your app, written well.`    |
-| `voice/unfinished-work`  | A remark on the work: "hasn't been tested", "not yet implemented", "untested", `TODO: …`         |
+| `voice/unfinished-work`  | Words such as `not tested yet`, `not yet implemented`, `untested` and `TODO: …`                  |
 
 `There is` and `is there` point at no place, and pass, as do words in double quotes, which a message mentions rather than
 uses. `Region: {region}`, a list after a colon (two items or more of three words at most, or five or more of six), and
@@ -771,7 +773,7 @@ Each entry's `context` is held to `voice/pointing`, `voice/of-its-own`, `voice/s
 `voice/unfinished-work` too, since the next writer copies the words of a context into the copy:
 
 ```text
-warn  copy/catalog/cart.yaml:72:1 cart.saved: [voice/pointing] in the context, "it" points at a thing in place of naming the thing: …
+warn  copy/catalog/cart.yaml:72:1 cart.saved: [voice/pointing] in the context, "its" points at a thing in place of naming the thing: …
 ```
 
 A rule of your own reads the context with `context: true`. An `allow` exempts the message and the context alike.
@@ -811,9 +813,9 @@ export default defineConfig({
 | `playful`      | games, hobbies, lifestyle         | `contractions` on, `voice/performing` off, and `playful/serious-moments`, a guideline keeping errors and confirmations plain |
 | `formal`       | the formal form of `you`, no more | `contractions` off, `formal/expanded` (`can't` is `cannot`) and `formal/exclamation` on                                      |
 
-A preset's severities sit over `lint.extends` and under `lint.rules`: `off` turns a rule off, and `warn` or `error` turns it on at
-least that high, so `friendly` under `strict` keeps `contractions` an error. A team's own preset extends prosebook's, each field of
-its tone over theirs, and adds its own rules and words:
+A preset's severities sit over `lint.extends` and under `lint.rules`: `off` turns a rule off, and `warn` or `error` turns it
+on at least that high, so `friendly` under `strict` keeps `contractions` an error. A team's preset can extend prosebook's
+presets. Each `tone` field the team sets replaces the field of the preset extended, and the team's rules and words are added:
 
 ```ts
 import { definePreset } from 'prosebook/config';
@@ -871,7 +873,8 @@ en: 'By checking out you agree to our <link>terms</link>.' # a tag
 - `list` and `duration` are prosebook's, beyond ICU: `{names, list}` joins with `Intl.ListFormat`, `{took, duration}` writes
   milliseconds with `Intl.DurationFormat`, from the largest unit it reaches, two units at most, the last rounded. In MF2,
   `{$names :list type=disjunction}` and `{$took :duration style=narrow}`. Where a browser lacks `Intl.DurationFormat`, the
-  placeholder's fallback shows and `onError` says why. Native targets refuse both; pass the text formatted in code.
+  placeholder's fallback shows and `onError` gets the reason. Native targets support neither, so pass the text formatted in
+  code.
 - `relative` is prosebook's too: `{at, relative}` shows a point in time relative to now, as `3 days ago` or `in 2 hours`
   ([relative times](#relative-times)). In MF2, `{$at :relative style=short}`.
 
@@ -950,8 +953,8 @@ copy.relative(at, 'recent');
   `{facts, list, facts}` given `[author, draft && 'Draft', commits]`. `type` and `style`, which pick the locale's words, don't
   go with it. `copy.list(items, { separator: ' · ' })` takes it in code too, as plain text.
 - Every list leaves out an empty item, `''`, `null`, `undefined` or `false`, so an optional one needs no filtering in code.
-- A list format's `max` shows that many items and says the rest with `more`, given `{count}`, as the last item, in each
-  locale's words; `max` and `more` go together, and only in a named format.
+- A list format's `max` is how many items to show. `more` is the text for the rest, shown as the last item in each locale's
+  words, with their number as `{count}`. `max` and `more` go together, and only in a named format.
 - A number format's `steps` show a number otherwise from a size up, either side of 0. Each is options over the format's
   own from its `from`, listed from the smallest size up. The size is the number as shown, so 9.996, "$10.00" in cents, is in
   the step from 10, "$10". A message can't `.match` on a format with steps, and native targets refuse it.
@@ -1004,35 +1007,37 @@ formats: {
 - A time is counted in the largest unit it has a whole one of, from `largest` down to `smallest`, `skip` left out (quarters
   unless said). The units' lengths are fixed: a day is 24 hours, a week 7 days, a month 30 days, a quarter 90 days, a year 365
   days, so every page and every locale counts alike.
-- `rounding: 'nearest'` (the default) rounds in its unit, and moves to the unit above where it reaches it: 2 days and 14
-  hours is "3 days ago", 23 hours and 40 minutes "yesterday". A day is the exception, one until 42 hours, as other date
-  libraries count it, so a time 38 hours back, most likely yesterday by the calendar, reads "yesterday". `down` counts whole
+- `rounding: 'nearest'` (the default) rounds the time in the unit shown, and uses the unit above once the rounded time
+  reaches that unit: 2 days and 14 hours is "3 days ago", 23 hours and 40 minutes "yesterday". A day is the exception. As in
+  other date libraries, a time up to 42 hours back is one day, so 38 hours back, most likely yesterday by the calendar, shows
+  as "yesterday". `down` counts whole
   units only.
 - `numeric` and `style` are `Intl.RelativeTimeFormat`'s: `auto` (the default) says "yesterday", `always` "1 day ago".
-- Under one of the smallest unit, a time is now: `Intl`'s word for it, or what `now` says, text or an entry, given `{tense}`,
-  `past` or `future`. It is checked as the catalog loads; a tag in it renders as the message's own do.
-- Past `date.after` milliseconds either way, the time shows in the date format `date.format` names.
+- A time less than one of the smallest unit away shows as now. The text is `Intl`'s word for now, or `now` in the format, as
+  text or an entry, which gets `{tense}` as `past` or `future`. The `now` text is checked as the catalog loads, and tags in
+  the text render as the message's tags do.
+- When a time is more than `date.after` milliseconds away, before or after now, the time shows in the date format
+  `date.format` names.
 - A message without a format reads with the defaults; `long`, `short` and `narrow` set the style alone.
 - The generated index imports what says relative times only where a message or a format says one, so an app that says none
   ships none of it. `copy.relative` in such an app throws, naming the fix.
 
-**Now.** A copy measures from `Date.now()` unless given `now`. A function is its clock, `() => fixed` in a test. A number is
-the time a server rendered the page at, which the browser's copy reads as now until it is first subscribed to, as a binding
-does once the page has hydrated, so the server's "5 minutes ago" hydrates as the same text:
+**Now.** A copy measures from `Date.now()` unless given `now`. A function is the copy's clock, such as `() => fixed` in a
+test. A number is the time a server rendered the page at. The browser's copy uses that time as now until a binding
+subscribes, once the page has hydrated, so the server's "5 minutes ago" hydrates as the same text:
 
 ```tsx
 // the server puts its render time in the page; the browser's copy starts from it
 const [copy] = useState(() => createCopy(catalog, { locale, now: renderedAt }));
 ```
 
-**Staying fresh.** Each read notes when its text next reads differently, as when a count or a unit changes, or the time
-turns now or a date.
-A binding waits for it and renders again what read it, alone, such as a `<Text>` or a component that read the time as a string
-with `t` (an incident's line, "Service · Triggered 5 minutes ago", measured to truncate) or `rich`. One timer serves every
-time on the page, and a hidden tab catches up when it shows. `live: true` keeps fresh a time read straight from the copy,
-outside any binding, by changing its `version`, which renders every reader again, at the soonest such moment.
-`copy.nextChange()` says when the last read changes, for code that keeps its own fresh, and `copy.at(time, run)` waits for it
-on the same timer.
+**Staying fresh.** Each read notes when its text next reads differently, as when a count or a unit changes, or the time turns
+now or a date. A binding waits for it and renders again what read it, alone, such as a `<Text>` or a component that read the
+time as a string with `t` (an incident's line, "Service · Triggered 5 minutes ago", measured to truncate) or `rich`. One
+timer serves every time on the page, and a hidden tab catches up when it shows. `live: true` keeps fresh a time read straight
+from the copy, outside any binding, by changing its `version`, which renders every reader again, at the soonest such moment.
+For code that updates text without a binding, `copy.nextChange()` returns when the last read changes, and
+`copy.at(time, run)` calls `run` at that time, on the same timer.
 
 ### Formatters
 
@@ -1080,8 +1085,8 @@ copy.number(total, 'money');
   show the same.
 - `generate` and every dev server run it, as they run the config. On a checkout you don't trust, both are code you run.
 - A formatter that throws shows the placeholder's fallback, and `onError` gets the error, as when `Intl` refuses a value.
-- The writing guide shows each on its samples. A message can't `.match` on one, native targets refuse one, and the
-  `named-format` lint never names one. Dev servers read the module again when it changes.
+- The writing guide shows samples of each formatter. A message can't `.match` on a formatter, native targets don't support
+  formatters, and the `named-format` lint never suggests one. Dev servers read the module again when it changes.
 
 ### Tags
 
@@ -1120,8 +1125,8 @@ app.reviews: 'Bewertungen {app.title, entry, genitive}' # MF2: {app.title :pb:en
   function, option or `.match` takes it.
 - The form picks the arm of that name in each of the name's selects, `other` without one. A name's translation may select on a
   form its source doesn't have.
-- Each locale says the name in its own words, or its nearest parent's. A message that isn't translated falls back whole, its
-  names with it.
+- Each locale shows the name from that locale's catalog, or from the nearest parent's. A message that isn't translated falls
+  back whole, names included.
 - Filled in as the catalog loads. The message compiles to the name's text, no key is read for another as the app runs, and
   native targets write it as text. Lint reads the message with the name in it.
 - A key the catalog lacks, an entry of another kind, a form the name doesn't have and a name saying itself fail `generate`.
@@ -1160,9 +1165,9 @@ en: |-
   en: 'Total: {$price :currency currency=$code}' # t('cart.total', { price: 9, code: 'USD' }): $9.00
   ```
 
-**Switching.** `prosebook migrate 2` rewrites the catalog and translations in MF2, `migrate 1` goes back. A dry run unless `--write`;
-then set `messageFormat`. It renders each message both ways first and reports any that would differ, and stops at a message the
-other syntax can't say.
+**Switching.** `prosebook migrate 2` rewrites the catalog and translations in MF2, `migrate 1` goes back. The command is a
+dry run without `--write`. After a run with `--write`, set `messageFormat`. The command first renders each message both ways,
+reports any that would differ, and stops at a message the other syntax can't express.
 
 ## Translations
 
@@ -1231,11 +1236,12 @@ prosebook: translated 11 entries into de, and accepted 1 stale one(s) as still r
 - **`batch`** is how many entries one request holds, 40 unless set. When the command names no locale, prosebook
   translates every locale the catalog has. To translate a locale with no file yet, name the locale, as `prosebook translate fr`.
 - `languageTranslator` takes any AI SDK language model, with `ai` installed, and a `price` in US dollars per million tokens
-  to say what a run cost. `proseTranslator` from `prosebook/prose` asks [Prose](#prose), and `cloudTranslator` from
-  `prosebook/cloud` asks [Prosebook's cloud](#prosebooks-cloud), both with no `ai` installed. A
-  `Translator` of your own is `{ id, translate({ prompt, locale }) }`, returning `{ text }`.
+  to calculate the cost of a run. `proseTranslator` from `prosebook/prose` uses [Prose](#prose), and `cloudTranslator` from
+  `prosebook/cloud` uses [Prosebook's cloud](#prosebooks-cloud), both with no `ai` installed. `claudeTranslator` and
+  `codexTranslator` from `prosebook/subscription` use [your Claude or ChatGPT plan](#your-own-ai-plan). A `Translator` of
+  your own is `{ id, translate({ prompt, locale }) }`, returning `{ text }`.
 
-Without a model in the config, `todo --prompt` writes the same prompt for a model of your own choosing, and `import` reads the
+When the config has no model, `todo --prompt` writes the same prompt for a model of your own choosing, and `import` reads the
 YAML block out of the reply:
 
 ```bash
@@ -1318,29 +1324,28 @@ refused only for the problems it brings.
 
 An entry with no kind is held to none of these; `fragment: true` lifts the period and sentence rules.
 
-| Rule                 | Catches                                                                         |
-| -------------------- | ------------------------------------------------------------------------------- |
-| `plural-count`       | `{count} files` outside a plural, which reads "1 files"                         |
-| `plural-one`         | a `one` arm that writes `other`'s plural (`# files`), or `1` where `#` belongs  |
-| `plural-forms`       | a plural missing a form its locale counts in (Polish's `few` and `many`); error |
-| `plural-unused-form` | an arm for a form the locale never picks (English's `zero`)                     |
-| `arm-endings`        | arms where some end with a stop and some don't                                  |
-| `formatted-by-hand`  | `${price}`, `{rate}%`, `{hours}h`, or digits grouped by hand; `{count}M` isn't  |
-| `named-format`       | a [named format](#named-formats)'s options spelled out                          |
-| `source-ending`      | a translation ending with a stop where its source doesn't, or the other way     |
-| `duplicate`          | an entry saying what another says, as the same kind on the same surface         |
-| `quotes`             | `"Einstellungen"` in German, which quotes `„Einstellungen“` (`lint.quotes`)     |
-| `formality`          | `Sie` in German copy that says `du`, by `tone.formality` or the most entries    |
-| `french-spacing`     | `Prêt?` in French, which takes a narrow no-break space before `?`               |
-| `inverted-marks`     | a Spanish question that doesn't open with `¿`                                   |
-| `full-width`         | `,` after Chinese or Japanese text, which take `，`                             |
+| Rule                 | Catches                                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| `plural-count`       | `{count} files` outside a plural, which reads "1 files"                                 |
+| `plural-one`         | a `one` arm that writes `other`'s plural (`# files`), or `1` where `#` belongs          |
+| `plural-forms`       | a plural missing a form its locale counts in (Polish's `few` and `many`); error         |
+| `plural-unused-form` | an arm for a form the locale never picks (English's `zero`)                             |
+| `arm-endings`        | arms where some end with a stop and some don't                                          |
+| `formatted-by-hand`  | `${price}`, `{rate}%`, `{hours}h`, or digits grouped by hand; `{count}M` isn't          |
+| `named-format`       | a [named format](#named-formats)'s options spelled out                                  |
+| `source-ending`      | a translation ending with a stop where its source doesn't, or the other way             |
+| `duplicate`          | an entry saying what another says, as the same kind on the same surface                 |
+| `quotes`             | `"Einstellungen"` in German, which quotes `„Einstellungen“` (`lint.quotes`)             |
+| `formality`          | `Sie` in German copy that uses `du`, as set by `tone.formality` or used by most entries |
+| `french-spacing`     | `Prêt?` in French, which takes a narrow no-break space before `?`                       |
+| `inverted-marks`     | a Spanish question that doesn't open with `¿`                                           |
+| `full-width`         | `,` after Chinese or Japanese text, which take `，`                                     |
 
-`plural-forms` asks for `one` even where it says what `other` says (`one {# failed} other {# failed}`), for translators whose
-language tells them apart; `plural-one` warns only where `other` counts a plural noun, and of a written `1` only in the
-source or a language whose `one` is more than 1 (French's 0, Russian's 21). A language ICU has no plural rules for, such as
-Toki Pona under Node, isn't held to any forms. A count that is never 1 says so with
-`min: { count: 2 }`, and its plural is asked only for the forms counts from 2 take, in each language; `todo` and `export` tell
-translators.
+`plural-forms` requires `one` even where `one` repeats `other` (`one {# failed} other {# failed}`), for translators whose
+language has both forms; `plural-one` warns only where `other` counts a plural noun, and of a written `1` only in the source
+or a language whose `one` is more than 1 (French's 0, Russian's 21). A language ICU has no plural rules for, such as Toki
+Pona under Node, isn't held to any forms. For a count that is never 1, set `min: { count: 2 }`. The plural then needs only
+the forms that counts from 2 take in each language, and `todo` and `export` show the minimum to translators.
 
 Translations are linted by the rules that hold in any language. Spellings, concepts, contractions, `…`, spacing and punctuation are
 fixable: `prosebook lint --fix` writes them, checking the whole catalog first.
@@ -1426,7 +1431,7 @@ export default defineConfig({ lint: { plugins: [house], rules: { 'house/error-sa
 
 **Plugins as data**, after [Vale](https://vale.sh)'s rule types, in a `prosebook.config.json` too:
 
-| `type`           | Fields                                                                 | Fails when                                                    |
+| `type`           | Fields                                                                 | Failure                                                       |
 | ---------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `existence`      | `words`, `patterns`, `message`                                         | the string contains one of the words or matches a pattern     |
 | `substitution`   | `swap: { word: use }`, `message`                                       | the string says a word the product writes another way         |
@@ -1503,7 +1508,7 @@ prosebook: judged 1,345 of 1,345 entries (1,345 requests, 18,830 questions) in 3
 warn  copy/catalog/form.yaml:12:1 form.assignee: [voice/field-names, voice/own-words] breaks these guidelines, the models judge
 
 Guidelines:
-  voice/field-names: A label over a value names the field, as a noun: …
+  voice/field-names: The label over a value should name the field as a noun. …
 ```
 
 Each entry's broken guidelines are one line, and each guideline's words are said once, after them; SARIF has a result per
@@ -1517,7 +1522,8 @@ guideline, with its words.
 - **Several models** each answer, listed the one trusted most first. The first model that answered an entry decides whether
   the entry breaks a guideline, and the next decides where the first hasn't answered. A model of your own, for one the AI SDK
   doesn't reach, is a `Judge` from `prosebook/config`: an `id`, which names its answers in the lock, and
-  `judge({ state, questions })` giving each question's probability of a yes.
+  `judge({ state, questions, guidelines })` giving each question's probability of a yes. Each question holds the guideline it asks
+  about, for a model that answers one question at a time. A language model can read `guidelines` instead, where each is said once.
 - **A model's own `threshold`** reads the model's answers over `judge.threshold`, as models spread answers differently.
 - **A guideline's own threshold**, under `thresholds` by rule name, reads every model's answers of the guideline, over a model's
   `threshold`: a guideline a model finds broken too readily takes a higher one. `voice/phrases` is 0.7 unless set, since Jev at 0.5
@@ -1557,7 +1563,8 @@ guideline, with its words.
 
 #### Suggestions
 
-A language model answers the same questions, each a probability, through structured output, and where it finds a guideline
+A language model answers the same questions, each a probability, through structured output. The request holds each guideline
+once, so it is less than half as long as one that spells out every question. Where the model finds a guideline
 broken, writes the entry again: `languageJudge`, for Claude Haiku or any model the AI SDK reaches.
 
 ```ts
@@ -1577,8 +1584,8 @@ warn  copy/catalog/home.yaml:4:1 home.greeting: [voice/own-words] breaks this gu
 
 - A suggestion keeps to every guideline the entry is held to, in its language and syntax. One that drops or changes a
   placeholder or a tag, or doesn't parse, is left out.
-- The lock keeps it under `suggested`, beside a hash of the entry as the model read it, so it's gone once the entry changes.
-  With several models, the first in `models` that suggested one is shown.
+- The lock keeps each suggestion under `suggested`, beside a hash of the entry as the model read the entry, so a suggestion
+  is dropped once the entry changes. With several models, the first in `models` that suggested one is shown.
 - **`lint --fix --unsafe`** writes it in the entry's place, as it merges duplicates: a rewrite is a guess, so `--fix` alone
   leaves it. Read it first. The docs and text in code show it, as they'd be written, and are edited by hand.
 - `{ suggest: false }` asks for the answers alone. A `Judge` of your own suggests by giving `suggestion` beside
@@ -1599,8 +1606,8 @@ export default defineConfig({
 });
 ```
 
-- **The key** is `SLASHY_API_KEY`, from labs.slashy.com/keys, or `apiKey`. Without one, `proseJudge` is `ask: false`, so the
-  answers already in the lock count, and `proseTranslator` says it has no key.
+- **The key** is `SLASHY_API_KEY`, from labs.slashy.com/keys, or `apiKey`. Without a key, `proseJudge` is `ask: false`, so
+  the answers already in the lock count, and `proseTranslator` fails with an error about the missing key.
 - **`references`** are up to five samples of the copy's voice, which Prose matches in its rewrites and translations. Each
   is a public link Prose reads, the text itself, or `{ text, author: 'me' }`.
 
@@ -1608,12 +1615,45 @@ export default defineConfig({
   proseJudge({ references: [{ text: 'Your order ships tomorrow. We’ll email the tracking link.', author: 'me' }] }),
   ```
 
-- **The lock names it `prose/echo`**, `id` naming it otherwise. A run's cost is at Prose's prices, $1 per million input
-  tokens and $2.50 per million output, unless `price` says otherwise.
+- **The lock names the judge `prose/echo`**, unless you set `id`. A run's cost is at Prose's prices, $1 per million input
+  tokens and $2.50 per million output, unless you set `price`.
 - Prose gives no logprobs, so its probabilities are the numbers it writes, as any language model's are. Put a decision
   model first in `models` to decide, and Prose's rewrite is shown, as the decision model gives none.
 - `model`, `baseURL`, `temperature`, `maxRetries` (2: a request refused with 429, 502 or 503 is asked again), `headers` and
   `fetch` are passed through.
+
+#### Your own AI plan
+
+`prosebook/subscription` asks Claude through [Claude Code](https://code.claude.com/docs), or an OpenAI model through
+[Codex](https://learn.chatgpt.com/docs/codex), as whoever is signed in to the CLI on this machine. It needs no API key and no package:
+
+```ts
+import { claudeJudge, claudeTranslator, codexJudge, codexTranslator } from 'prosebook/subscription';
+
+export default defineConfig({
+  judge: { models: [claudeJudge()], concurrency: 4 }, // or codexJudge()
+  translate: { model: claudeTranslator() }, // or codexTranslator()
+});
+```
+
+- **Sign in with the CLI itself**, by `claude auth login` or `codex login`. prosebook runs the CLI you installed and reads no
+  credential. A variable holding an API key, such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, is kept from the CLI, so a request
+  counts toward the plan's limits.
+- **Each CLI runs stripped**, in an empty folder: prosebook's instructions replace its system prompt, and your settings, MCP
+  servers, skills and the project's instructions are left out. Claude Code still adds a short note of the system and the date,
+  and the email you signed in with.
+  Codex still sends a few tool definitions and the `AGENTS.md` in its home, which the model is told to disregard. To leave
+  that file out, sign in to a second home and name it: `env: { CODEX_HOME: '/path/to/home' }`.
+- **`model`** is a name the CLI's `--model` takes. A judge asks `claude-haiku-5-5` or `gpt-6-luna`, and a translator asks `sonnet` or
+  Codex's own default. **`effort`** is `low` for a judge, and the model's own for a translator.
+- **The lock names a judge `claude-code/<model>` or `codex/<model>`**, unless you set `id`. Name a judge's model in full. An
+  alias such as `haiku` switches to each new model, while the lock keeps the answers of the old model.
+- **Each request starts the CLI**, which takes a second or two, and a judge makes one per entry. A large catalog's first run can reach the
+  plan's limit. The answers so far are kept, and the next run asks the rest.
+- **CI needs no sign-in**, since `check` reads the verdicts in the lock. Without the CLI, `check` still fails on an entry nobody
+  judged, unless you set `ask: false`.
+- `command` is the path of a CLI that isn't on the PATH, and `args` adds arguments to the command. `threshold` and `suggest` work as they do for
+  `languageJudge`. A run reports the tokens and no cost.
 
 #### Prosebook's cloud
 
@@ -1978,15 +2018,15 @@ jobs:
       - uses: gkurt/prosebook@main
 ```
 
-| Input     | Default                 |                                                                                                     |
-| --------- | ----------------------- | --------------------------------------------------------------------------------------------------- |
-| `root`    | `.`                     | The project's folder, where its prosebook config is. One comment is kept per `root`.                |
-| `command` | `npx prosebook`         | How to run prosebook, once the workflow's own steps installed it: `bunx prosebook`.                 |
-| `check`   | `true`                  | Run `prosebook check`, and fail the job where it fails.                                             |
-| `sarif`   | `true`                  | Upload the check's findings to code scanning, as [SARIF](#sarif).                                   |
-| `comment` | `true`                  | Comment what [`prosebook diff`](#diff) says of the pull request, and write it to the job's summary. |
-| `base`    | the pull request's base | The revision to compare with. A shallow checkout is enough, as the action fetches it.               |
-| `token`   | the workflow's token    | The token that comments.                                                                            |
+| Input     | Default                 |                                                                                       |
+| --------- | ----------------------- | ------------------------------------------------------------------------------------- |
+| `root`    | `.`                     | The project's folder, where its prosebook config is. One comment is kept per `root`.  |
+| `command` | `npx prosebook`         | How to run prosebook, once the workflow's own steps installed it: `bunx prosebook`.   |
+| `check`   | `true`                  | Run `prosebook check`, and fail the job where it fails.                               |
+| `sarif`   | `true`                  | Upload the check's findings to code scanning, as [SARIF](#sarif).                     |
+| `comment` | `true`                  | Post the output of [`prosebook diff`](#diff) as a comment and in the job's summary.   |
+| `base`    | the pull request's base | The revision to compare with. A shallow checkout is enough, as the action fetches it. |
+| `token`   | the workflow's token    | The token that comments.                                                              |
 
 - The job fails after the upload and the comment, so both show on a failing pull request. `changed` is the action's output:
   `true` where the pull request changes the copy.
@@ -1994,7 +2034,7 @@ jobs:
 - A pull request from a fork gets a token that can neither comment nor upload. The action warns, and the check still decides
   the job.
 - Code scanning is free for public repositories. In a private one without it, set `sarif: false`.
-- Pin the action to a commit, `gkurt/prosebook@<sha>`, to keep a workflow from changing under you.
+- Pin the action to a commit, `gkurt/prosebook@<sha>`, so an update of the action doesn't change your workflow.
 
 ## Builds
 
@@ -2017,9 +2057,10 @@ if (copy.has(error.key)) copy.t(error.key); // fine: has is false where the mess
 t(id); // prosebook-ignore: every key it reads is written elsewhere
 ```
 
-A `has` check of the same key guards a read in an `if`, a `?:`, after `&&`, or after an `if (!copy.has(k)) return`. Reads are known by name: `t` and `rich`, alone, as methods or destructured, and `<Text>` from any binding, in `.vue`, `.svelte`
-and `.astro` markup too. `prune: 'loose'` skips the check, `prune: false` ships everything. Under Next and Bun the source under `scan.dirs` is
-read for keys.
+A read also passes after a `has` check of the same key: in an `if`, a `?:`, after `&&`, or after an
+`if (!copy.has(k)) return`. Reads are known by name: `t` and `rich`, alone, as methods or destructured, and `<Text>` from any binding, in
+`.vue`, `.svelte` and `.astro` markup too. `prune: 'loose'` skips the check, `prune: false` ships everything. Under Next and
+Bun the source under `scan.dirs` is read for keys.
 
 A key only a server reads, as an API's error message, still ships wherever code in the browser names it, as a contract shared
 with the page does. `serverOnly` keeps those keys out of the browser, whatever names them; a server build keeps the ones its
@@ -2050,8 +2091,8 @@ Each locale is split by key, so `lazy(() => import('./Cart.tsx'))` brings the me
   `package.json` or `paths` in `tsconfig.json`. An alias only the bundler knows splits a chunk's keys into more pieces, never
   loses a message.
 - Bun's `Bun.build` needs `splitting: true`; in a full-stack build only the pages split. Under Next, client components split.
-- A `prosebook-ignore` read finds its message only once some module loaded before it names the key. Before then it shows its key,
-  reported through `onError` where no key of its area has loaded.
+- A `prosebook-ignore` read finds its message only once some module loaded before it names the key. Before then the read
+  shows the key, and `onError` gets a report where no key of the same area has loaded.
 
 **Preloading.** A server-rendered page in a lazy locale hydrates once its areas' files load. Under Vite and Bun, the server can link
 them ahead (build the client before the server):
@@ -2076,8 +2117,8 @@ npm install -D deictic
 
 `prosebook init` installs it where it's missing, with the project's package manager (`--no-install` only says the command).
 
-- The integration adds deictic with the plugin itself. An app that has deictic of its own keeps it, and the two become one, with
-  the app's shortcut and plugins, and the Copy tab beside them. List the plugin there to give it options of your own:
+- The integration adds deictic with the plugin itself. When an app already has deictic, the two are merged into one, with the
+  app's shortcut and plugins, and the Copy tab added. To set the plugin's options, list the plugin in the app's deictic:
   `deictic({ plugins: [prosebook({ shortcut: { modifiers: ['Shift'] } })] })`, from `prosebook/deictic`.
 - The tab opens on the text pressed, in the locale it was read in, the source beside a translation, with lint's findings as you
   type and a **Fix** for each. **More** holds the rest of the entry: its other locales, context, kind, surface, what each
@@ -2086,10 +2127,11 @@ npm install -D deictic
   undo takes the edit back. **Open entry** opens it in your editor, in the file of the field last in focus.
 - **Comment**, under More, and **Mark for removal**, a toggle beside Save, write `comment:` and `remove: true`, warnings in `generate` and `check` for whoever edits
   next, a coding agent included.
-- It matches the text under the pointer to what the runtime read, so text changed after reading (`.toUpperCase()`) can't be traced.
-  Under Vite and Astro that includes what the dev server rendered; under Next, webpack and Bun, only text read in the browser.
-- `inspect: false` turns it off, and quiets the line the dev server says where deictic isn't installed. `inspect: { shortcut }` is a
-  deictic shortcut that opens the Copy tab directly.
+- The inspector matches the text under the pointer to what the runtime read, so text changed after reading (`.toUpperCase()`)
+  can't be traced. Under Vite and Astro that includes what the dev server rendered; under Next, webpack and Bun, only text
+  read in the browser.
+- `inspect: false` turns the inspector off, and hides the dev server's message about deictic not being installed.
+  `inspect: { shortcut }` is a deictic shortcut that opens the Copy tab directly.
 
 ## Playground
 

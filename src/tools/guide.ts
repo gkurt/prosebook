@@ -334,7 +334,7 @@ export function writingGuide(config: ResolvedConfig, translations: readonly stri
     '',
     ...(Object.values(config.lint.rules).some(({ rule, severity }) => rule.context === true && severity !== 'off')
       ? [
-          "Write a `context` as carefully as the message, to the same rules and guidelines, since the next writer copies the words of a context into the copy. Name each thing rather than pointing at the thing with `it` or `its`, write two sentences rather than one with a semicolon, and use the product's verbs, never `says` or `comes`. `prosebook lint` holds every context to the rules against those habits.",
+          "Write a `context` as carefully as the message, to the same rules and guidelines, since the next writer copies the words of a context into the copy. Name the thing before using `it`, and avoid `its`. Write two sentences instead of one with a semicolon, and use the product's verbs instead of `says` or `comes`. `prosebook lint` holds every context to the rules against those habits.",
           '',
         ]
       : []),

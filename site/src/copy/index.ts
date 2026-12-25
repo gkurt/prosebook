@@ -54,7 +54,7 @@ export type Messages = {
    */
   "agents.judge.title": { args: {}; tags: never };
   /**
-   * Agents generate most copy now. prosebook gives an agent a guide to read, a CLI to run, and checks for the habits that give generated text away.
+   * Agents generate most copy now. prosebook gives an agent a guide to read, a CLI to run, and checks for the habits common in generated text.
    *
    * Under the heading of the section about agents.
    */
@@ -156,7 +156,7 @@ export type Messages = {
    */
   "hero.lead": { args: {}; tags: never };
   /**
-   * Lint your app's copy as you lint the code.
+   * A linter for your app's copy.
    *
    * The headline at the top of the page.
    */
@@ -360,7 +360,7 @@ export type Messages = {
    */
   "tone.title": { args: {}; tags: never };
   /**
-   * The lint finds nothing to change.
+   * Nothing to change
    *
    * Under the demo's output when the lint finds nothing wrong with the text.
    */

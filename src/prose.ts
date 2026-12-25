@@ -6,6 +6,7 @@
  */
 import {
   judgeInstructions,
+  judgePrompt,
   judgeSchema,
   priced,
   readJudgeOutput,
@@ -85,13 +86,13 @@ export function proseJudge(options: ProseJudgeOptions = {}): Judge {
     id: id ?? `prose/${client.model}`,
     ask: ask ?? client.apiKey !== undefined,
     ...(threshold !== undefined && { threshold }),
-    async judge({ state, questions, signal }) {
+    async judge({ state, questions, guidelines, signal }) {
       const ids = Object.keys(questions);
       const reply = await client.complete(
         {
           messages: [
             { role: 'system', content: judgeInstructions(suggest) },
-            { role: 'user', content: JSON.stringify({ entry: state, questions }, null, 2) },
+            { role: 'user', content: judgePrompt({ state, guidelines }) },
           ],
           response_format: { type: 'json_schema', json_schema: { name: 'judgment', strict: true, schema: judgeSchema(ids, suggest) } },
         },

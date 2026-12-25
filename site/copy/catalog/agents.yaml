@@ -9,7 +9,7 @@ agents.lead:
   kind: description
   surface: hint
   context: Under the heading of the section about agents.
-  en: Agents generate most copy now. prosebook gives an agent a guide to read, a CLI to run, and checks for the habits that give generated text away.
+  en: Agents generate most copy now. prosebook gives an agent a guide to read, a CLI to run, and checks for the habits common in generated text.
 
 agents.guide.title:
   kind: name

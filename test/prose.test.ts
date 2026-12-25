@@ -39,6 +39,7 @@ describe('proseJudge', () => {
     const response = await judge.judge({
       state: { message: 'The shop wants to welcome you, {name}.' },
       questions: { q: question, r: question },
+      guidelines: ['Copy should be plain.'],
     });
     expect(response).toEqual({
       probabilities: { q: 1, r: 0.1 },
@@ -54,7 +55,7 @@ describe('proseJudge', () => {
       references: [{ text: 'Thanks for coming by.', author: 'me' }],
       response_format: { type: 'json_schema', json_schema: { strict: true, schema: { required: ['answers', 'suggestion'] } } },
     });
-    expect(JSON.stringify(body['messages'])).toContain('Is it plain?');
+    expect(JSON.stringify(body['messages'])).toContain('Copy should be plain.');
   });
 
   test('without a key, is asked nowhere, and says so if asked', async () => {
@@ -63,7 +64,9 @@ describe('proseJudge', () => {
     try {
       const judge = proseJudge({ fetch: fake().fetch });
       expect(judge.ask).toBe(false);
-      expect(judge.judge({ state: {}, questions: { q: question } })).rejects.toThrow('set SLASHY_API_KEY');
+      expect(judge.judge({ state: {}, questions: { q: question }, guidelines: ['Copy should be plain.'] })).rejects.toThrow(
+        'set SLASHY_API_KEY',
+      );
     } finally {
       if (before !== undefined) process.env['SLASHY_API_KEY'] = before;
     }
@@ -75,7 +78,11 @@ describe('proseJudge', () => {
       { body: `   ${JSON.stringify({ error: { message: 'Try again.', code: 'upstream_error' } })}` },
       { body: completion(JSON.stringify({ answers: { q: 0.2 } }), 10, 5) },
     );
-    const response = await proseJudge({ apiKey: 'k', fetch, suggest: false }).judge({ state: {}, questions: { q: question } });
+    const response = await proseJudge({ apiKey: 'k', fetch, suggest: false }).judge({
+      state: {},
+      questions: { q: question },
+      guidelines: ['Copy should be plain.'],
+    });
     expect(sent).toHaveLength(3);
     expect(response.probabilities).toEqual({ q: 0.2 });
     expect(sent[0]!.body['response_format']).toMatchObject({ json_schema: { schema: { required: ['answers'] } } });
@@ -83,9 +90,9 @@ describe('proseJudge', () => {
 
   test('says the fix for what asking again won’t mend', async () => {
     const { fetch } = fake({ status: 402, body: { error: { message: 'No credit left.', code: 'insufficient_credits' } } });
-    expect(proseJudge({ apiKey: 'k', fetch }).judge({ state: {}, questions: { q: question } })).rejects.toThrow(
-      'Prose refused the request (402 insufficient_credits): No credit left.; add credit at labs.slashy.com/keys',
-    );
+    expect(
+      proseJudge({ apiKey: 'k', fetch }).judge({ state: {}, questions: { q: question }, guidelines: ['Copy should be plain.'] }),
+    ).rejects.toThrow('Prose refused the request (402 insufficient_credits): No credit left.; add credit at labs.slashy.com/keys');
   });
 });
 

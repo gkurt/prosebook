@@ -39,20 +39,19 @@ function holds(rule: string, broken: Row[], kept: Row[]) {
 }
 
 describe('voice', () => {
-  test('pointing: it, its, they, their, them and a place as there', () => {
+  test('pointing: its, their and a place as there', () => {
     holds(
       'pointing',
       [
-        { text: 'Name it, then connect the schedule to a workflow.' },
         { text: '{device} is offline: start its agent to browse the folders.' },
         { text: 'The agent has no shell or files there.' },
-        { text: "It's ready." },
-        { text: 'Admins choose repositories, and members see them.' },
         { text: 'Members keep their roles.' },
-        { text: 'They appear in search results.' },
-        { text: '{count, plural, one {# file is} other {# files are}} ready to review them' },
+        { text: '{count, plural, one {# file and its owner} other {# files and their owners}}' },
       ],
       [
+        // Whether the message says what `it` stands for is a matter of meaning, so the judge's.
+        { text: 'Copy the link and share it' },
+        { text: 'Admins choose repositories, and members see them.' },
         { text: 'Item saved' },
         // A word holding the letters is no pronoun.
         { text: 'Items, iterations and themes' },
@@ -275,8 +274,8 @@ describe('voice', () => {
 
   test('a context is held to the rules against pointing, semicolons and figurative verbs, and not to the rest', () => {
     const context = (text: string) => found('pointing', [{ text: 'Saved', context: text }])[0];
-    expect(context('A toast after the form is saved; it closes after a few seconds.')).toEqual([
-      'in the context, "it" points at a thing in place of naming the thing: write the name, as "the workflow\'s name" in place of "its name"',
+    expect(context('A toast after the form is saved, with its name.')).toEqual([
+      'in the context, "its" points at a thing in place of naming the thing: write the name, as "the workflow\'s name" in place of "its name", or leave the word out',
     ]);
     const config = fixture(
       {
@@ -285,7 +284,7 @@ describe('voice', () => {
             text: 'Saved',
             kind: 'state',
             surface: 'toast',
-            context: 'Says the form was saved: it closes after a few seconds; then the next comes.',
+            context: 'Says the form and its fields were saved; then the next comes.',
           },
         ]),
       },
@@ -320,7 +319,8 @@ describe('voice', () => {
       'unfinished-work',
     ]) {
       expect(fixture({}).lint.rules[`voice/${rule}`]?.severity).toBe('warn');
-      expect(config.lint.rules[`voice/${rule}`]?.severity).toBe('error');
+      // A good `its` reads as a bad one does, so `pointing` never fails a strict lint.
+      expect(config.lint.rules[`voice/${rule}`]?.severity).toBe(rule === 'pointing' ? 'warn' : 'error');
       expect(fixture({}, { lint: { rules: { 'voice/*': 'off' } } }).lint.rules[`voice/${rule}`]?.severity).toBe('off');
       expect(fixture({}, { source: 'de' }).lint.rules[`voice/${rule}`]?.severity).toBe('off');
     }

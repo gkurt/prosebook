@@ -19,7 +19,7 @@ PROPERTY_RUNS=2000 PROPERTY_SEED=random bun run test test/properties  # the prop
 bun typecheck       # TypeScript 7 over src and test
 bun run cli <cmd>   # the CLI from source: bun run cli generate --root examples/vite
 bun run docs        # the README, API.md, CONTRIBUTING.md and AGENTS.md held to the writing rules
-bun run docs:judge  # and to the guidelines, by a model; needs TYPESAFE_AI_API_KEY (ANTHROPIC_API_KEY adds Haiku, which suggests rewrites), then commit prosebook.lock.json
+bun run docs:judge  # and to the guidelines, by Claude Haiku on your plan, signed in to Claude Code; then commit prosebook.lock.json
 bun run judge       # the site's and the Vite example's catalogs the same way; then commit their copy/lock.json
 bun run example     # build, then the Vite example's dev server
 bun run dev         # build, then the homepage's dev server, with the copy inspector
@@ -48,9 +48,10 @@ bun run types:oldest               # the published types on TypeScript 5.0, the 
 
 - [README.md](README.md) is the overview: short, with small examples. New features get a line there at most.
 - [API.md](API.md) is the full reference. A change to a user-facing API updates it, and AGENTS.md, in the same commit.
-- `site/` is the homepage, an Astro site whose words are in its own catalog. Its demo (`site/src/demo/`) runs the real tools
-  on an entry the visitor edits, so what it shows is what `prosebook lint` says. Every string on it can be Alt-clicked, in dev
-  and built, as the built page runs the real copy inspector too, deictic's, answered in the browser (`site/src/standalone.ts`).
+- `site/` is the homepage, an Astro site whose words are in `site/copy/catalog`. The demo (`site/src/demo/`) runs the real
+  tools on an entry the visitor edits, so the demo shows the same findings as `prosebook lint`. Every string on the page can be
+  Alt-clicked, in dev and built, as the built page runs the real copy inspector too, deictic's, with `site/src/standalone.ts` in
+  place of a dev server.
 
 ## Releases
 

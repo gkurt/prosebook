@@ -180,7 +180,7 @@ describe('prosebook/cloud', () => {
     answers = { '/v1/judge': [{ body: answer }] };
     const judge = cloudJudge({ threshold: 0.6 });
     expect(judge).toMatchObject({ id: 'prosebook/judge-1', threshold: 0.6 });
-    expect(await judge.judge({ state: { message: 'Hi' }, questions: { q: question } })).toEqual(answer);
+    expect(await judge.judge({ state: { message: 'Hi' }, questions: { q: question }, guidelines: [] })).toEqual(answer);
     expect(asked).toEqual([
       {
         path: '/v1/judge',
@@ -193,7 +193,7 @@ describe('prosebook/cloud', () => {
   test('cloudJudge is waited on signed out, so check never passes what nobody judged', async () => {
     const judge = cloudJudge();
     expect(judge.ask).toBeUndefined();
-    expect(judge.judge({ state: {}, questions: { q: question } })).rejects.toThrow('run `prosebook login`');
+    expect(judge.judge({ state: {}, questions: { q: question }, guidelines: [] })).rejects.toThrow('run `prosebook login`');
   });
 
   test('cloudTranslator asks again where the cloud is busy', async () => {

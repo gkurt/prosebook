@@ -3,7 +3,7 @@ hero.title:
   kind: description
   surface: title
   context: The headline at the top of the page.
-  en: Lint your app's copy as you lint the code.
+  en: A linter for your app's copy.
 
 hero.lead:
   kind: description

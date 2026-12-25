@@ -12,8 +12,9 @@ bun run format     # oxfmt
 bun run fix        # lint + format with autofix
 bun run docs       # README, API.md, CONTRIBUTING.md and AGENTS.md held to the writing rules (prosebook lint --docs --strict)
 bun run copy       # the text in src held to the same rules, as an app's copy (prosebook lint --strict)
-bun run docs:judge # the same docs held to the guidelines by the judge; skipped without TYPESAFE_AI_API_KEY; ANTHROPIC_API_KEY adds Haiku, which suggests rewrites. Commit prosebook.lock.json
+bun run docs:judge # the same docs held to the guidelines by Claude Haiku, on your plan through Claude Code (`claude auth login` once). Commit prosebook.lock.json
 bun run judge      # the site's and the Vite example's catalogs held to the guidelines the same way. Commit their copy/lock.json
+bun run judge:check # what CI runs: asks no model, and fails on anything the locks hold no verdict for, or a broken guideline that is an error
 bun run checks     # check + typecheck + docs + copy + test: any finding of either lint, warnings too, fails it
 bun run build      # dist/ with tsdown
 bun run cli <cmd>  # the CLI from source, e.g. `bun run cli generate --root examples/vite`
@@ -139,7 +140,7 @@ Runtime (`prosebook`, `prosebook/react`, `prosebook/react/server`, `prosebook/pr
   imports `prosebook/svelte` by name, and its types name prosebook by package, as they ship beside it.
 
 Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/config`, `prosebook/vite`, `prosebook/next`, `prosebook/webpack`, `prosebook/metro`, `prosebook/bun`,
-`prosebook/astro`, `prosebook/ai`, `prosebook/prose`, `prosebook/cloud`, the CLI):
+`prosebook/astro`, `prosebook/ai`, `prosebook/prose`, `prosebook/subscription`, `prosebook/cloud`, the CLI):
 
 - `src/tools/config.ts`: the config, its defaults and loading, and which rule runs at what severity.
   `catalog: false` resolves to `inCode`, refusing the options only a catalog reads (`CATALOG_ONLY`).
@@ -149,7 +150,7 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   `voice.ts`: `VOICE`, the built-in `voice` plugin against the habits of generated copy, on only for an
   English source. It holds guidelines the judge weighs, and checks for the habits a pattern finds reliably (`pointing`,
   `of-its-own`, `semicolons`, `colon-clause`, `figurative-verbs`, `fronted-modifier`, `tagline`, `unfinished-work`), all but `colon-clause`,
-  `fronted-modifier` and `tagline` read in the context too (`context: true`), and those but `unfinished-work` off in the docs (`DOCS_OFF`, `config.ts`). The tones, kinds and surfaces in
+  `fronted-modifier` and `tagline` read in the context too (`context: true`), and those but `unfinished-work` off in the docs (`DOCS_OFF`, `config.ts`). Each guideline is advice in full sentences, what to write and then an example, as writers copy the manner too. The tones, kinds and surfaces in
   `presets.ts` and the guide's own sentences keep to these rules, as agents copy them, and so do the repo's docs and the
   tools' own messages, which `bun run docs` and `bun run copy` hold to them with `--strict`. `pointing` and `unfinished-work` pass what double
   quotes hold (`QUOTED`), a word mentioned, and `colon-clause` a list (`isList`), its items' brackets left out.
@@ -407,47 +408,43 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   the `Groups` of areas a lazy locale's file is per, each led by its first area, and the `Parts`, each
   area's keys by the entries loading them. A wrong guess costs a request or a part loaded early, never
   a message, as every module imports the part of each key it names.
-- `src/vite.ts`: regenerate on change, prune in builds. Its `transform` runs `pre`, so keys and reads
-  are found in the source as written (JSX, lines, `prosebook-ignore`); `prune: 'strict'`, the
-  default, fails in `buildEnd` on a read `unseenReads` reports. `root` names the config's folder for
-  apps that share a catalog. In dev an edit to the config file restarts the server, as Vite does for
-  its own, except beside the Astro integration's plugin (`ASTRO_PLUGIN`): `astro.ts` names the files
-  to Astro (`addWatchFile`), whose restart does more than Vite's. An edit to the formatters module loads
-  the config again and regenerates, without a restart, in Astro too. Its `hotUpdate`, ordered first, takes the catalog's files, the lock
-  and the guide from the plugins after it, leaving them only the modules that hold one: `@tailwindcss/vite` watches every
-  file it scans and reloads the page for a change no module holds. In dev it makes the generated modules accept their own updates (the index
-  reloads only when the locales change), and the index, in the browser, imports `virtual:prosebook/dev`
-  first, which holds the dev hooks, the record of reads and, where the inspector is on, deictic's client, which deictic's
-  plugin imports only from JSX modules (a Vue or Svelte page has none), there before any copy, in frameworks that write
-  their own HTML too. `prosebook()` answers that plugin and, where deictic is installed, a promise of deictic's Vite plugin with
-  the copy inspector (`copyInspector`, `added`), which Vite awaits and merges into an app's own deictic. With `split`, in a build for the browser only, the index is loaded as a catalog with no
-  messages, each module naming an area's keys gets `import "virtual:prosebook/area/<part>"` appended
-  for the part of each (imports run first wherever they sit, so no line moves), and the part's module
-  calls `addArea` with its messages, in a build as placeholders filled with the part's keys in
-  `renderChunk`, its lazy locales `virtual:prosebook/area/<group>/<locale>`, the group's file, the plan
-  read in `buildStart`. Dev doesn't split, as `splitting` needs `building`. The generated modules load whole,
-  with their hot updates. A split client build writes each
-  area's file per lazy locale to `node_modules/.prosebook/area-files.json` in `generateBundle`, and the
-  server build after it loads the index with them as its catalog's `areaFiles`.
-  `src/cli.ts`: the `prosebook` command. `configAt` gives `lint` and `scan` a project with no config file and no
-  catalog as its text in code, strict, from `src` or its root, and says so. `npx prosebook lint` runs this anywhere.
-  `argsOf` says a bad option in a line, and `OPTION_COMMANDS` refuses an option where its command doesn't read it.
-- `src/next.ts`: `withProsebook`, the Next config wrapped. Generates and watches in the dev phase only, renders
-  in the build phase, and hands Turbopack rules for the generated modules, matched by file name then by the
-  path's end (Turbopack's root may be the monorepo's). `loader.ts` is the loader those rules name
-  by path (a tsdown entry of its own, shared with `webpack.ts`). In a build each locale's pruned module travels to it as its
-  options, so no config is loaded in Turbopack's workers; in dev, in the browser, the index sets the
-  hot set and starts the record of reads (imported by a relative path), and each locale, run again by Fast
-  Refresh, updates the copies. Where deictic is installed, the dev config is wrapped in its `withDeictic` too, with the
-  copy inspector, which an app's own `withDeictic` around it merges. With `split`, Turbopack having no
-  virtual modules, the areas are files under `node_modules/.prosebook/areas` (`areaFile`), foreign
-  code to Turbopack, written by `writeAreas` (`chunks.ts`, which webpack's plugin shares) in a build, pruned. Dev's
-  rules don't split; the
-  index's browser rule hands over the split index, and a rule per source extension under `scan.dirs`,
-  in the browser, not foreign, and matched by content (a quote, then an area), runs the loader to
-  append the part imports, each key's part read from `parts.json` beside the area files, which a build writes. An app's own rule for a glob ours shares stays, first, in a list. Turbopack only: Next 16 fails
-  a Turbopack build whose config has a `webpack` key. Its export has a `default` condition, since Next
-  `require`s the config.
+- `src/vite.ts`: regenerate on change, prune in builds. The plugin's `transform` runs `pre`, so keys and reads are found in
+  the source as written (JSX, lines, `prosebook-ignore`); `prune: 'strict'`, the default, fails in `buildEnd` on a read
+  `unseenReads` reports. `root` names the config's folder for apps that share a catalog. In dev an edit to the config file
+  restarts the server, as Vite does for its own, except beside the Astro integration's plugin (`ASTRO_PLUGIN`): `astro.ts`
+  names the files to Astro (`addWatchFile`), whose restart does more than Vite's. An edit to the formatters module loads the
+  config again and regenerates, without a restart, in Astro too. The plugin's `hotUpdate`, ordered first, takes the catalog's
+  files, the lock and the guide from the plugins after it, leaving them only the modules that hold one: `@tailwindcss/vite`
+  watches every file it scans and reloads the page for a change no module holds. In dev the plugin makes the generated modules accept
+  their own updates (the index reloads only when the locales change), and the index, in the browser, imports
+  `virtual:prosebook/dev` first, which holds the dev hooks, the record of reads and, where the inspector is on, deictic's
+  client, which deictic's plugin imports only from JSX modules (a Vue or Svelte page has none). The import loads the client before
+  any copy, in frameworks that write their own HTML too. `prosebook()` returns the plugin and, where deictic is installed, a promise of
+  deictic's Vite plugin with the copy inspector (`copyInspector`, `added`), which Vite awaits and merges into an app's own
+  deictic. With `split`, in a build for the browser only, the index is loaded as a catalog with no messages, each module
+  naming an area's keys gets `import "virtual:prosebook/area/<part>"` appended for the part of each (imports run first
+  wherever they sit, so no line moves), and the part's module calls `addArea` with its messages, in a build as placeholders
+  filled with the part's keys in `renderChunk`, its lazy locales `virtual:prosebook/area/<group>/<locale>`, the group's file,
+  the plan read in `buildStart`. Dev doesn't split, as `splitting` needs `building`. The generated modules load whole, with
+  their hot updates. A split client build writes each area's file per lazy locale to
+  `node_modules/.prosebook/area-files.json` in `generateBundle`, and the server build after it loads the index with them as
+  its catalog's `areaFiles`. `src/cli.ts`: the `prosebook` command. `configAt` gives `lint` and `scan` a project with no
+  config file and no catalog as the text in the code, strict, from `src` or the project's root, and prints a line about the choice. `npx prosebook lint` runs this
+  anywhere. `argsOf` reports a bad option in one line, and `OPTION_COMMANDS` rejects an option the command doesn't read.
+- `src/next.ts`: `withProsebook`, the Next config wrapped. Generates and watches in the dev phase only, renders in the build
+  phase, and hands Turbopack rules for the generated modules, matched by file name then by the path's end (Turbopack's root
+  may be the monorepo's). `loader.ts` is the loader those rules name by path (a tsdown entry of its own, shared with
+  `webpack.ts`). In a build the loader gets each locale's pruned module as options, so no config is loaded in Turbopack's
+  workers; in dev, in the browser, the index sets the hot set and starts the record of reads (imported by a relative path),
+  and each locale, run again by Fast Refresh, updates the copies. Where deictic is installed, the dev config is wrapped in
+  its `withDeictic` too, with the copy inspector, which an app's own `withDeictic` around it merges. With `split`, Turbopack
+  having no virtual modules, the areas are files under `node_modules/.prosebook/areas` (`areaFile`), foreign code to
+  Turbopack, written by `writeAreas` (`chunks.ts`, which webpack's plugin shares) in a build, pruned. Dev's rules don't
+  split; the index's browser rule hands over the split index, and a rule per source extension under `scan.dirs`, in the
+  browser, not foreign, and matched by content (a quote, then an area), runs the loader to append the part imports, each
+  key's part read from `parts.json` beside the area files, which a build writes. An app's own rule for a glob ours shares
+  stays, first, in a list. Turbopack only: Next 16 fails a Turbopack build whose config has a `webpack` key. Its export has a
+  `default` condition, since Next `require`s the config.
 - `src/webpack.ts`: `ProsebookPlugin`, for webpack and Rspack. Its rule is added as the plugin is applied, before the
   config loads, so it names the plugin, and `loader.ts` finds each module's options in `pluginModules`, which the plugin
   fills before each compile: Rspack fixes a rule's options when it reads the config. Production mode prunes as Next does
@@ -598,15 +595,26 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   on every request, `ask` false without `SLASHY_API_KEY`. Past 30 seconds Prose answers 200 and sends its error
   late in the body, so `complete` reads the body before the status; it asks again on 429, 502 and 503 and
   their codes (`RETRY_CODE`), and says the fix for the rest (`FIXES`). `src/models.ts` is what these entries
-  share and nothing of the tools': the judge's instructions and schema (`judgeInstructions`, `judgeSchema`),
+  share and nothing of the tools': the judge's instructions, prompt and schema (`judgeInstructions`, `judgePrompt`, `judgeSchema`),
+  which say each guideline once, from the request's `guidelines`, as a language model reads the whole request at once, where a
+  decision model answers each of `questions` alone. What the questions mean is in both `questionsOf` (`judge.ts`) and
+  `INSTRUCTIONS`, so keep the two in step,
   reading its answer (`readJudgeOutput`), `priced`, and the wait before a retry.
+- `src/subscription.ts` is `prosebook/subscription`: `claudeJudge`, `codexJudge` and their translators, each request a run of the
+  vendor's own CLI (`claude --print`, `codex exec`) on the user's plan. The AI SDK's `HarnessAgent` adapters don't fit, as each needs a
+  network sandbox and neither documents a way to replace the system prompt. What each run strips was found by pointing the CLIs at a local
+  server and reading the request, so do that again before changing the arguments, and once signed in, as Claude Code adds the
+  account's email only then. Codex refuses a config key it doesn't know, and
+  Claude Code's `--bare` never reads the sign-in. Variables are taken out by pattern (`NOT_CLAUDE_PLAN`, `NOT_CODEX_PLAN`), since an
+  agent running prosebook hands down its own session's. On Windows `programOf` runs what an npm `.cmd` shim names, never a shell.
+  `test/subscription.test.ts` puts stand-in CLIs on the PATH.
 - `src/cloud.ts` is `prosebook/cloud`: `cloudJudge` and `cloudTranslator` over the API of the private `prosebook-cloud` repo,
-  which holds the models, the prices and the allowance. `cloudJudge` never sets `ask: false`: signed out, `check` would then
-  pass entries nobody judged. `src/session.ts` is what it shares with the CLI's `login`, `logout` and `whoami`: the
-  address (`PROSEBOOK_CLOUD_URL`, for a cloud on localhost), the device-code sign-in, the credentials file, which keeps a
-  token per address so a token never goes to another cloud, and `ask`, a `/v1` request as whoever is signed in. The file is under
-  `~/.config` on Windows too, since a packaged app's `%APPDATA%` is its own. A test of the CLI against a server in its
-  own process awaits `Bun.spawn`, as `cli` (`fixture.ts`) blocks.
+  which holds the models, the prices and the allowance. `cloudJudge` never sets `ask: false`, as `check` would then pass
+  entries nobody judged when nobody is signed in. `src/session.ts` is what it shares with the CLI's `login`, `logout` and
+  `whoami`: the address (`PROSEBOOK_CLOUD_URL`, for a cloud on localhost), the device-code sign-in, the credentials file,
+  which keeps a token per address so a token never goes to another cloud, and `ask`, a `/v1` request as whoever is signed in.
+  The file is under `~/.config` on Windows too, since a packaged app's `%APPDATA%` is its own. A test of the CLI against a
+  server in its own process awaits `Bun.spawn`, as `cli` (`fixture.ts`) blocks.
 - `src/tools/setup.ts`: what `prosebook init` does past the config and catalog (`cli.ts`'s `init`), which is deictic installed with
   the project's package manager where the project can't import it (`--no-install` says the command), and the integration
   added to the bundler's config (`bundlerOf`, from the dependencies) through deictic's own editor, `deictic/setup`'s
@@ -617,8 +625,8 @@ Tools (`prosebook/tools`, `prosebook/playground`, `prosebook/test`, `prosebook/c
   `scripts/setup-matrix.mts` runs all of it for real, the packed tarball in fresh starters, with each package manager.
   Bun, a config it can't read, or a deictic without that editor get the snippet. `test/setup.test.ts` runs it in folders
   outside the repo, so nothing above them is found.
-- `src/tools/find.ts`: `prosebook find`, entries by the words they say in any arm (lint's `readings`)
-  and their key past its area, which the writing guide tells writers to run before adding one.
+- `src/tools/find.ts`: `prosebook find`, entries by the words in any arm (lint's `readings`) and by the key past the area.
+  The writing guide tells writers to run the command before adding an entry.
 - `src/tools/rename.ts`: `prosebook rename`, a key and the keys under it moved as text, each entry's
   YAML block (`snippetOf` and the comments above it) cut from its file and written, rekeyed, to its new
   area's, in every locale; the lock's anchors moved with it, the messages saying it as an entry

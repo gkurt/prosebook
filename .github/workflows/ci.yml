@@ -23,14 +23,9 @@ jobs:
       - run: bun check
       # The README, API.md, CONTRIBUTING.md and AGENTS.md, held to the writing rules as the copy is.
       - run: bun run docs
-      # And to the guidelines, by the judge, where the repo has TypeSafe's key; skipped where it hasn't, as in a fork.
-      - run: bun run docs:judge
-        env:
-          TYPESAFE_AI_API_KEY: ${{ secrets.TYPESAFE_AI_API_KEY }}
-      # The site's catalog and the Vite example's the same way; their lint runs in their own jobs.
-      - run: bun run judge
-        env:
-          TYPESAFE_AI_API_KEY: ${{ secrets.TYPESAFE_AI_API_KEY }}
+      # And to the guidelines: the docs, the site's catalog and the Vite example's. CI asks no model and needs no
+      # sign-in. The check fails on words the committed locks hold no verdict for.
+      - run: bun run judge:check
       - run: bun run test
       - run: bun typecheck
 

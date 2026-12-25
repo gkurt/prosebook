@@ -1052,7 +1052,7 @@ function sayStats(stats: JudgeStats): void {
   );
   const cost =
     stats.unpriced === stats.requests
-      ? 'cost unknown: give decisionJudge a price'
+      ? 'cost unknown: the judge gives none'
       : `$${stats.cost.toFixed(stats.cost < 0.01 ? 6 : 4)}${stats.unpriced > 0 ? ` (${count(stats.unpriced)} requests unpriced)` : ''}`;
   out(
     `  ${seconds(median)} a request (median), ${seconds(sorted.at(-1)!)} at most; ${count(stats.inputTokens)} input tokens, ${count(stats.outputTokens)} output; ${cost}`,
@@ -1393,7 +1393,7 @@ async function runTranslate(config: ResolvedConfig, named: string[]): Promise<nu
     out(`prosebook: translated ${count(done.written.length)} entr${done.written.length === 1 ? 'y' : 'ies'} into ${locale}${accepted}`);
     const cost =
       done.unpriced === done.requests
-        ? 'cost unknown: give languageTranslator a price'
+        ? 'cost unknown: the translator gives none'
         : `$${done.cost.toFixed(done.cost < 0.01 ? 6 : 4)}${done.unpriced > 0 ? ` (${count(done.unpriced)} requests unpriced)` : ''}`;
     out(
       `  ${count(done.requests)} request(s) to ${translate.model.id}; ${count(done.inputTokens)} input tokens, ${count(done.outputTokens)} output; ${cost}`,

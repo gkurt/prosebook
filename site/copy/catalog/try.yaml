@@ -69,7 +69,8 @@ try.clean:
   kind: state
   surface: status
   context: Under the demo's output when the lint finds nothing wrong with the text.
-  en: The lint finds nothing to change.
+  fragment: true
+  en: Nothing to change
 
 try.fix:
   kind: action

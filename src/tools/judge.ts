@@ -37,8 +37,10 @@ export interface JudgeQuestion {
 export interface JudgeRequest {
   /** The entry, in the locale judged: what every question is asked of. */
   state: { [key: string]: Json };
-  /** By an ID of prosebook's own. */
+  /** By an ID of prosebook's own: `concerns0` and `breaks0` ask of the first of `guidelines`. Each says all a model answering it alone needs. */
   questions: Record<string, JudgeQuestion>;
+  /** The guidelines asked about, in order, for a model that reads the whole request at once and needs each only once. */
+  guidelines: string[];
   signal?: AbortSignal;
 }
 
@@ -80,7 +82,8 @@ export const modelsAsked = (judge: Pick<JudgeConfig, 'models'>): Judge[] => judg
 export interface JudgeConfig {
   /**
    * The models, the one trusted most first: `decisionJudge(model)` or `languageJudge(model)` from
-   * `prosebook/ai`, `cloudJudge()` from `prosebook/cloud`, `proseJudge()` from `prosebook/prose`, or `Judge`s of your own, for a model the AI SDK doesn't reach. The first that
+   * `prosebook/ai`, `cloudJudge()` from `prosebook/cloud`, `proseJudge()` from `prosebook/prose`, `claudeJudge()` or `codexJudge()` from
+   * `prosebook/subscription`, or `Judge`s of your own, for a model the AI SDK doesn't reach. The first that
    * answered an entry decides whether it breaks a guideline, and gives its suggestion; the rest stand in
    * where it hasn't answered, as when it isn't asked here.
    */
@@ -609,8 +612,9 @@ export async function judgeCatalog(
         ];
       }),
     );
+    const guidelines = rules.map((rule) => config.lint.rules[rule]!.rule.description);
     const at = performance.now();
-    const response = await model.judge({ state: a.state, questions, signal: stop.signal });
+    const response = await model.judge({ state: a.state, questions, guidelines, signal: stop.signal });
     stats.latencies.push(performance.now() - at);
     stats.requests++;
     stats.questions += Object.keys(questions).length;

@@ -766,8 +766,7 @@ describe('lint', () => {
       'app.f [formatted-by-hand] "$" is typed before price: format it as a currency, which puts the symbol where the locale does',
       'app.g [formatted-by-hand] "%" is typed after rate: format it as a percent, which takes the fraction (0.5 for 50%)',
       'app.h [formatted-by-hand] "10,000" groups its digits the English way: make it a placeholder formatted as a number',
-      `app.j [voice/pointing] "it" points at a thing in place of naming the thing: write the name, as "the workflow's name" in place of "its name"`,
-      `app.j [voice/pointing] "their" points at a thing in place of naming the thing: write the name, as "the workflow's name" in place of "its name"`,
+      `app.j [voice/pointing] "their" points at a thing in place of naming the thing: write the name, as "the workflow's name" in place of "its name", or leave the word out`,
       'app.k [plural-count] total is followed by "IDs", which reads "1 IDs": make it a plural with a "# ID" arm',
       'app.l [plural-forms] English writes {count} in the forms one and other: add one, even where an arm says what other says',
       'app.n [plural-count] count is followed by "files", which reads "1 files": make it a plural with a "# file" arm',
@@ -867,7 +866,6 @@ describe('lint', () => {
       'de app.a [whitespace] {"start":5,"end":7} [" "]',
       // The literal reads "It's", but the text writes "It''s": nowhere to put the fix.
       'en app.b [ellipsis] undefined undefined',
-      'en app.b [voice/pointing] undefined undefined',
       'en app.c [spelling] {"start":7,"end":13} ["color","color"]',
     ]);
 

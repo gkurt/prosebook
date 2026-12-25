@@ -21,7 +21,8 @@ const OF_OWN = new RegExp(String.raw`(?<![\p{L}\p{N}'’-])of\s+(?:its|their|[\p
 const EXISTENTIAL = /^(?:is|are|was|were|isn't|aren't|wasn't|weren't|'s|will be|has been|have been)(?![\p{L}'’-])/iu;
 const ASKED = /(?<![\p{L}'’-])(?:is|are|was|were)\s+$/iu;
 
-const POINTING = ['it', 'its', "it's", 'they', 'their', 'them', "they're"];
+/** `it` and `they` are left to the judge, as only meaning tells `Copy the link and share it` from `Choose where it is stored`. */
+const POINTING = ['its', 'their'];
 
 /** Whether `there` at `index` of `text` says that something exists, rather than naming a place. */
 function existential(text: string, index: number): boolean {
@@ -40,13 +41,15 @@ const QUOTED = /"[^"]*"|“[^”]*”/gu;
 const unowned = ({ text }: RuleContext) => text.variants.map((v) => v.replace(QUOTED, ' ').replace(OF_OWN, ' '));
 
 const pointing: CheckRule = {
-  description: 'Copy names the thing, never `it`, `its`, `they`, `their`, `them` or a place as `there`.',
+  description: 'Copy should name the thing instead of using `its` or `their`, and name the place instead of using `there`.',
   recommended: 'warn',
+  // One right after the name reads well, as in `Delete the account and its data`, and no pattern tells that one apart.
+  strict: 'warn',
   context: true,
   check: (context) => {
     const variants = unowned(context);
     const said: Report[] = POINTING.filter((word) => variants.some((v) => phrase(word).test(v))).map((word) => ({
-      message: `"${word}" points at a thing in place of naming the thing: write the name, as "the workflow's name" in place of "its name"`,
+      message: `"${word}" points at a thing in place of naming the thing: write the name, as "the workflow's name" in place of "its name", or leave the word out`,
       match: word,
     }));
     const there = variants.some((v) => [...v.matchAll(THERE)].some((m) => !existential(v, m.index)));
@@ -56,7 +59,8 @@ const pointing: CheckRule = {
 };
 
 const ofItsOwn: CheckRule = {
-  description: '`of its own` points at a thing named before: `Each session gets a separate folder`.',
+  description:
+    'Copy should not use `of its own`. Write `Each session gets a separate folder` instead of `Each session gets a folder of its own`.',
   recommended: 'warn',
   context: true,
   check: (context) => {
@@ -68,7 +72,7 @@ const ofItsOwn: CheckRule = {
 };
 
 const semicolons: CheckRule = {
-  description: 'Two facts make two sentences, never one joined with a semicolon.',
+  description: 'Two facts should be two sentences instead of one sentence with a semicolon.',
   recommended: 'warn',
   context: true,
   check: ({ text }) =>
@@ -103,7 +107,7 @@ const ANNOUNCES = /\b(?:two|three|four|five|several|multiple|both|these|the foll
 
 const colonClause: CheckRule = {
   description:
-    'A colon before a lowercase clause joins two facts: write two sentences. A value after a label, `Region: {region}`, and an error with the cause after a colon stay.',
+    'Two facts should be two sentences instead of one sentence with a colon. A colon is fine between a label and a value, as in `Region: {region}`, and between an error and the cause.',
   recommended: 'warn',
   on: { kind: ['description', 'state'], docs: true },
   check: ({ message, text }) => {
@@ -145,7 +149,8 @@ const FIGURES: [words: string[], fix: string][] = [
 ];
 
 const figurativeVerbs: CheckRule = {
-  description: 'A thing never comes, says or asks for: `Runs every Monday`, not `Comes every Monday`.',
+  description:
+    'Copy should not say that a thing comes, says something or asks for something. Write `Runs every Monday` instead of `Comes every Monday`.',
   recommended: 'warn',
   context: true,
   check: ({ text }) =>
@@ -189,7 +194,7 @@ const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu;
 
 const frontedModifier: CheckRule = {
   description:
-    'A sentence opens with the subject or a whole clause, never a modifier and a comma: `When worktrees are enabled, a session works in a worktree`, not `Enabled, a session works in a worktree`, and `The app takes the folder it was opened from`, not `Opened from the Finder, the app takes the folder`.',
+    'A sentence should open with the subject or a whole clause instead of a modifier and a comma. Write `When worktrees are enabled, a session works in a worktree` instead of `Enabled, a session works in a worktree`.',
   recommended: 'warn',
   check: (context) => {
     for (const v of context.text.variants) {
@@ -233,7 +238,7 @@ const BESIDE = ['status', 'aria', 'label', 'choice'];
 
 const tagline: CheckRule = {
   description:
-    'A heading, a title or a caption is a whole phrase, never a noun and a participle after a comma: `Guidelines against slop`, not `Slop, named`, and `The runtime after gzip`, not `The runtime, gzipped`.',
+    'A heading, a title or a caption should be a whole phrase instead of a noun, a comma and a participle. Write `Guidelines against slop` instead of `Slop, named`, and `The runtime after gzip` instead of `The runtime, gzipped`.',
   recommended: 'warn',
   check: ({ message, text }) => {
     if (BESIDE.includes(message.surface ?? '')) return [];
@@ -276,7 +281,8 @@ const UNFINISHED = new RegExp(
 const NOTE = /(?<![\p{L}\p{N}])(?:TODO|FIXME)(?=:\s+\S)/u;
 
 const unfinishedWork: CheckRule = {
-  description: 'Copy never remarks on the work behind the product: no `not tested yet`, `not yet implemented`, `untested` or `TODO:`.',
+  description:
+    'Copy should not mention the work behind the product, as `not tested yet`, `not yet implemented`, `untested` and `TODO:` do.',
   recommended: 'warn',
   context: true,
   check: (context) => {
@@ -290,40 +296,42 @@ const unfinishedWork: CheckRule = {
   },
 };
 
+// Written as advice to a person, in full sentences: what to write, then an example, then what is fine. A writer copies
+// the manner of a guideline as much as the advice, so a guideline has to follow the others.
 export const VOICE: Plugin = {
   name: 'voice',
   rules: {
     'field-names': {
       type: 'guideline',
       description:
-        'A label over a value names the field, as a noun: `Reporter`, not `Reported by`. `Members`, not `People in this team`. A heading or a grouping, such as `By kind`, is no label over a value.',
+        'The label over a value should name the field as a noun. Write `Reporter` instead of `Reported by`, and `Members` instead of `People in this team`. This guideline isn’t about headings or group names, such as `By kind`.',
     },
     'own-words': {
       type: 'guideline',
       description:
-        'Every noun and verb is the word the product or the platform uses, the word a reader would search the docs for, never a figure of speech. A schedule runs, not comes. The app parses or accepts a value, not reads the value. A setting sets a value, not says the value. A model generates text, not writes text. The reader enters a value, not writes a value. Read and write stay where a thing reads or writes in fact, as a tool reads a file: `Couldn’t read the file`, `Tool calls that write`. A switch is `Enabled` or `Disabled` (or `On` or `Off`), never a phrase for what the switch does, such as `Starts work`. Nothing wants, knows, says, tells or moves: `Times less than 15 minutes apart`, not `Times come closer together than 15 minutes`.',
+        'Use the words that the product and the platform already use, because readers search the docs for those words. Avoid figures of speech, and avoid verbs that treat software as a person, such as want, know, say, tell or move. For example, a schedule runs instead of coming, a setting sets a value instead of saying one, a model generates text instead of writing text, and a reader enters a value instead of writing one. Write `Times less than 15 minutes apart` instead of `Times come closer together than 15 minutes`. The verbs read and write are fine when a tool really reads or writes something, as in `Couldn’t read the file`. A switch should be `Enabled` or `Disabled`, or `On` or `Off`, instead of a phrase about what the switch does, such as `Starts work`.',
     },
     'no-instructions': {
       type: 'guideline',
       description:
-        'A control names what the control does, not how to work the control: `Replay`, not `Click this if you want to replay`. A hint or a tooltip for a gesture no label shows, such as `Drag to reorder`, is the exception. Name what the reader gets, not what the code does: `Saved`, not `Your changes were sent to the server`.',
+        'The text on a control should say what the control does, not how to use the control. Write `Replay` instead of `Click this if you want to replay`. A hint or a tooltip can explain a gesture that no label shows, such as `Drag to reorder`. A message about a result should say what the reader got, not what the code did. Write `Saved` instead of `Your changes were sent to the server`.',
     },
     'placeholder-values': {
       type: 'guideline',
       description:
-        "A message reads right with every value a placeholder holds, long or short, plural, ending in s or starting with a vowel: a possessive or an article on a placeholder turns into `Sales's usage` or `a Enterprise plan`.",
+        "A message should read correctly with every value that a placeholder can hold, including long values, plurals, names that end in s and words that start with a vowel. Avoid adding a possessive to a placeholder or an article before one, because the result can be `Sales's usage` or `a Enterprise plan`.",
     },
     // The habit of a writer who had the component in view: the pronoun's referent is in the code, the
     // entry's context or the prompt, and seldom on screen beside the line.
     'familiar-context': {
       type: 'guideline',
       description:
-        'Copy names each thing outright, every time, and never points at a thing with `it`, `its`, `they`, `their`, `them`, `these` or `there`, even one named earlier in the sentence. A reader lands on one line alone, and a translator has to guess what a pronoun stands for. `The workflow’s name, instructions and models`, not `Its name, instructions and models`. `Each session gets a separate folder`, not `Each session gets a folder of its own`. `Sandboxes have no shell or files`, not `The agent has no shell or files there`. A short status or label beside the thing, `Added` or `Disabled`, needs no name.',
+        'A reader should be able to tell what every pronoun refers to from the message alone. Use `it`, `they`, `them` or `these` only when the same message has already named the thing, and only one thing fits. A pronoun is fine in `Delete the file, or move it to another folder`, because `it` can only mean the file. `These expire after a week` breaks this guideline, because nothing in the message says what expires. Be stricter with `its` and `their`, which often stand in for a missing name or add nothing. Write `The workflow’s name, instructions and models` instead of `Its name, instructions and models`, and `Each agent has separate tools` instead of `Each agent has its own tools`. A single `its` right after the name is fine, as in `Delete the account and its data`. Name a place instead of writing `there`. A short status or label next to the thing, such as `Added` or `Disabled`, doesn’t need the name.',
     },
     phrases: {
       type: 'guideline',
       description:
-        'A phrase where a phrase does: a status, a detail, a toast or a label reads `Saved`, `Not connected` or `3 running`, not `Your changes have been saved.` A phrase leaves out the subject and the helping verb, and may run as long as the phrase needs: `Sandbox saved to resume later`, `Password set for {email}` and `Signing in with GitHub…` are phrases, and keep to this guideline. Only a full sentence, with a subject and a helping verb, on a surface where a phrase would do, breaks the guideline.',
+        'A status, a detail, a toast or a label should be a short phrase instead of a full sentence. Write `Saved` instead of `Your changes have been saved.` To turn a sentence into a phrase, leave out the subject and the helping verb. A full sentence in one of those places, with a subject and a helping verb, breaks this guideline. A phrase follows this guideline even when the phrase is long, as in `Sandbox saved to resume later`, `Password set for {email}` and `Signing in with GitHub…`.',
     },
     // The habit of a model writing as an ad would. No word list finds the next one, so the judge weighs the manner.
     // An error, as a line written for effect is wrong on every surface.
@@ -331,20 +339,20 @@ export const VOICE: Plugin = {
       type: 'guideline',
       recommended: 'error',
       description:
-        'Copy never performs. Write as a competent adult explains something to a respected colleague, in words the writer would say out loud in a meeting. A line never draws attention to the wording: no slogan, punchline, clipped fragment for effect, dramatic pause, wordplay, or attempt to sound bold, clever or cute. `Use open models instead of third-party vendors`, not `Off frontier models, fast.` Rewrite a line that performs from the plain fact, never by polishing the line. The manner breaks the guideline, not the claim: a heading that states a benefit in ordinary words, such as `Automatic updates for every device`, keeps to the guideline, and so does a short plain label, status or button, such as `Saved`, `3 running` or `No API keys`.',
+        'Don’t write like an ad. Write plainly, the way a competent adult explains something to a respected colleague, in words the writer would say out loud in a meeting. Don’t write slogans, punchlines, wordplay, dramatic pauses or fragments clipped for effect, and don’t try to sound bold, clever or cute. Write `Use open models instead of third-party vendors` instead of `Off frontier models, fast.` To fix a line like that, start again from the plain fact instead of polishing the line. Don’t praise the product, and don’t make a claim that the reader can’t check, such as `The fastest way to manage your team`. A heading can state a benefit that the reader can check, such as `Automatic updates for every device`. A short, plain label, status or button, such as `Saved`, `3 running` or `No API keys`, is also fine.',
     },
     // `fronted-modifier` finds the participles a pattern can; the judge weighs the rest, a state written as an
     // adjective or a phrase (`Offline,`, `Outside a repository,`), which no pattern tells from a time or a place.
     'state-consequence': {
       type: 'guideline',
       description:
-        'A condition and the consequence make a whole sentence, the condition a clause naming the thing: `When worktrees are enabled, each session works in a worktree`, or `Each session works in a worktree when worktrees are enabled`. A bare state, a comma and the consequence breaks the guideline, whatever words the state is: `Enabled, a session works in a worktree`, `Offline, the app queues each change`, `Outside a repository, sessions share the configuration folder`. A time or a place that reads whole, such as `On the server, each request gets a separate copy`, is no state.',
+        'When a message says what happens under a condition, write a full sentence, and write the condition as a clause that names the thing. Write `When worktrees are enabled, each session works in a worktree` or `Each session works in a worktree when worktrees are enabled`. Don’t open with only a state and a comma, as in `Enabled, a session works in a worktree`, `Offline, the app queues each change` or `Outside a repository, sessions share the configuration folder`. A sentence can open with a time or a place that is clear without a verb, as in `On the server, each request gets a separate copy`.',
     },
     // The habit of an agent reporting on the task inside the copy. `unfinished-work` finds the common wordings.
     'development-status': {
       type: 'guideline',
       description:
-        'Copy describes the product as the product works for the reader, never the work behind the product: what was tested, checked, built or left for later. Leave such a remark out, or write the limit the reader meets as a fact: `Windows isn’t supported`, not `This has not been tested on Windows yet`. `Exports up to 1,000 rows`, not `For now, only small exports are handled`. The state of the reader’s own thing, such as `Connection not tested yet` or `Email not verified`, and a feature or a beta the product announces, such as `Coming soon`, keep to the guideline.',
+        'Describe how the product works for the reader. Don’t mention the work behind the product, such as what was tested, checked, built or left for later. Leave the remark out, or state the limit as a fact. Write `Windows isn’t supported` instead of `This has not been tested on Windows yet`, and `Exports up to 1,000 rows` instead of `For now, only small exports are handled`. The status of something that belongs to the reader, such as `Connection not tested yet` or `Email not verified`, is fine. Announcing a feature or a beta, such as `Coming soon`, is also fine.',
     },
     pointing,
     'of-its-own': ofItsOwn,

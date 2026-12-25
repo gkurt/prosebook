@@ -94,16 +94,16 @@ describe('the writing guide', () => {
         .split('\n')
         .filter((l) => /`(?:Reporter|Starts work|Replay|Sales's usage)`/.test(l));
     expect(lines({})).toEqual([
-      expect.stringMatching(/^- A label over a value names the field/),
-      expect.stringMatching(/^- Every noun and verb is the word the product/),
-      expect.stringMatching(/^- A control names what the control does/),
-      expect.stringMatching(/^- A message reads right with every value/),
+      expect.stringMatching(/^- The label over a value should name the field/),
+      expect.stringMatching(/^- Use the words that the product/),
+      expect.stringMatching(/^- The text on a control should say/),
+      expect.stringMatching(/^- A message should read correctly/),
     ]);
     expect(lines({ extends: 'strict' })).toHaveLength(4);
     expect(lines({}, 'en-GB')).toHaveLength(4);
     expect(lines({ rules: { 'voice/*': 'off' } })).toEqual([]);
     expect(lines({ rules: { 'voice/*': 'off', 'voice/own-words': 'warn' } })).toEqual([
-      expect.stringMatching(/^- Every noun and verb is the word the product/),
+      expect.stringMatching(/^- Use the words that the product/),
     ]);
     expect(lines({ areas: { native: { 'voice/*': 'off' } } })).toEqual(
       Array.from({ length: 4 }, () => expect.stringMatching(/^- Not in `native\.\*`: /)),
@@ -116,10 +116,10 @@ describe('the writing guide', () => {
   test('an agent leaves approving a line that performs to a person, unless the guideline is off', () => {
     const judge = { models: [{ id: 'fake/judge', judge: () => Promise.resolve({ probabilities: {} }) }] };
     const guide = (config: object) => writingGuide(fixture({}, { judge, ...config }));
-    expect(guide({})).toContain('- Copy never performs.');
+    expect(guide({})).toContain('- Don’t write like an ad.');
     expect(guide({})).toContain('An agent never approves or exempts an entry found performing');
     for (const off of [{ lint: { rules: { 'voice/performing': 'off' } } }, { extends: 'playful' }]) {
-      expect(guide(off)).not.toContain('Copy never performs.');
+      expect(guide(off)).not.toContain('Don’t write like an ad.');
       expect(guide(off)).not.toContain('found performing');
     }
   });

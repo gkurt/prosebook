@@ -550,6 +550,7 @@ describe('decisionJudge', () => {
     const response = await judge.judge({
       state: { message: 'Reported by' },
       questions: { q: { instructions: 'Is it a noun?', criteria: { true: 'It is.', false: 'It is not.' } } },
+      guidelines: [],
     });
     expect(response).toEqual({ probabilities: { q: 0.8 }, usage: { inputTokens: 2_000_000, outputTokens: 50 }, cost: 0.084 });
     expect(calls[0]!.questions['q']).toEqual({
@@ -569,6 +570,7 @@ describe('decisionJudge', () => {
     const response = await decisionJudge(model([])).judge({
       state: {},
       questions: { q: { instructions: 'Yes?', criteria: { true: 'Y', false: 'N' } } },
+      guidelines: [],
     });
     expect(response.cost).toBeUndefined();
   });
@@ -699,6 +701,7 @@ describe('languageJudge', () => {
     const response = await judge.judge({
       state: { message: 'The shop wants to welcome you, {name}.' },
       questions: { q: question, r: question },
+      guidelines: ['Copy should be plain.'],
     });
     // 1.2 is read as 1: a model writes a number, not a probability.
     expect(response).toEqual({
@@ -709,7 +712,36 @@ describe('languageJudge', () => {
     });
     const [call] = model.doGenerateCalls;
     expect(call!.responseFormat).toMatchObject({ type: 'json', schema: { required: ['answers', 'suggestion'] } });
-    expect(JSON.stringify(call!.prompt)).toContain('Is it plain?');
+    expect(JSON.stringify(call!.prompt)).toContain('Copy should be plain.');
+  });
+
+  test('says each guideline once, and apart those it asks nothing about', async () => {
+    const answers = Object.fromEntries(['concerns0', 'breaks0'].map((id) => [id, 0.1]));
+    const model = new MockLanguageModelV4({
+      doGenerate: {
+        content: [{ type: 'text', text: JSON.stringify({ answers, suggestion: null }) }],
+        finishReason: { unified: 'stop', raw: undefined },
+        usage: usage(10, 5),
+        warnings: [],
+      },
+    });
+    const config = project(languageJudge(model), { lint: { plugins: [HOUSE], rules: { 'voice/*': 'off', 'house/plain': 'off' } } });
+    await run(config);
+    // The request apart from the instructions, which name every field.
+    const sent = JSON.stringify(model.doGenerateCalls[0]!.prompt.at(-1));
+    expect(sent.split('A label names the field, as a noun.')).toHaveLength(2);
+    expect(sent).not.toContain('otherGuidelines');
+    await languageJudge(model).judge({
+      state: { message: 'Save', guidelines: ['One.', 'Two.'] },
+      questions: { concerns0: question, breaks0: question },
+      guidelines: ['Two.'],
+    });
+    const { content } = model.doGenerateCalls.at(-1)!.prompt.at(-1)!;
+    expect(JSON.parse((content as { text: string }[])[0]!.text)).toEqual({
+      guidelines: { 0: 'Two.' },
+      otherGuidelines: ['One.'],
+      entry: { message: 'Save' },
+    });
   });
 
   test('without suggest, asks for the answers alone', async () => {
@@ -721,7 +753,11 @@ describe('languageJudge', () => {
         warnings: [],
       },
     });
-    const response = await languageJudge(model, { suggest: false }).judge({ state: { message: 'Save' }, questions: { q: question } });
+    const response = await languageJudge(model, { suggest: false }).judge({
+      state: { message: 'Save' },
+      questions: { q: question },
+      guidelines: ['Copy should be plain.'],
+    });
     expect(response.suggestion).toBeUndefined();
     expect(model.doGenerateCalls[0]!.responseFormat).toMatchObject({ schema: { required: ['answers'] } });
   });
